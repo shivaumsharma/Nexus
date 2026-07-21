@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Nexus — BHEL Supply Chain & Geopolitical Risk</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #131a2e;
+    --border: #253156;
+    --text: #e6e9f2;
+    --muted: #8b93b0;
+    --accent: #5b8cff;
+    --danger: #ff5470;
+    --warn: #fbbf24;
+    --ok: #34d399;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; max-width: 620px; }
+  #status { font-size: 13px; color: var(--muted); }
+  .scenario-bar {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: rgba(255,255,255,0.02);
+  }
+  .scenario-bar .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #graph-wrap { flex: 1; position: relative; overflow: hidden; }
+  svg { width: 100%; height: 100%; display: block; cursor: default; }
+  aside {
+    width: 320px;
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    padding: 16px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  aside h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; }
+  .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  #impact-panel { margin-top: 20px; }
+  #impact-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  #impact-list li { padding: 6px 8px; border-radius: 6px; margin-bottom: 4px; background: rgba(255,84,112,0.12); border: 1px solid rgba(255,84,112,0.3); }
+  #impact-list li .depth { color: var(--muted); font-size: 11px; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { opacity: 0.9; }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.scenario { background: rgba(255,84,112,0.15); border: 1px solid rgba(255,84,112,0.4); color: #ffb3c0; }
+  button.scenario:hover { background: rgba(255,84,112,0.28); }
+  #empty-state, #loading-state {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 14px; text-align: center; padding: 20px; flex-direction: column; gap: 10px;
+  }
+  .node-label { fill: var(--text); font-size: 10px; pointer-events: none; }
+  .tier-label { fill: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; }
+  .node-circle { stroke: rgba(0,0,0,0.35); stroke-width: 1.5; cursor: pointer; transition: r 0.2s, opacity 0.2s; }
+  .node-circle:hover { stroke: white; stroke-width: 2; }
+  .node-circle.dimmed { opacity: 0.15; }
+  .node-circle.impacted { stroke: var(--danger); stroke-width: 3; }
+  .node-circle.failed { stroke: white; stroke-width: 3; }
+  .risk-halo { pointer-events: none; opacity: 0.35; transition: opacity 0.2s; }
+  .risk-halo.dimmed { opacity: 0.05; }
+  .edge-line { stroke: #3a4670; stroke-width: 1.2; transition: opacity 0.2s, stroke 0.2s; }
+  .edge-line.dimmed { opacity: 0.06; }
+  .edge-line.impacted { stroke: var(--danger); stroke-width: 2; }
+  .ring-guide { fill: none; stroke: rgba(255,255,255,0.05); stroke-dasharray: 2 6; }
+  code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
+  .risk-note { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0 0 14px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Nexus — BHEL Supply Chain & Geopolitical Risk</h1>
+    <p>An illustrative model of BHEL's real, publicly-known projects and material dependencies, built to show what happens if a raw-material source gets disrupted (tariffs, export bans, supply shocks). Not BHEL's actual confidential procurement data.</p>
+  </div>
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span id="status">connecting…</span>
+    <button class="secondary" id="reset-btn">Reset</button>
+  </div>
+</header>
+<div class="scenario-bar">
+  <span class="label">Real 2025 scenarios:</span>
+  <button class="scenario" id="scenario-rare-earth">China halts rare-earth magnet exports</button>
+  <button class="scenario" id="scenario-copper">Global copper supply shock</button>
+  <span class="label" style="margin-left:auto;">or click any node below</span>
+</div>
+<main>
+  <div id="graph-wrap">
+    <svg id="canvas" viewBox="0 0 900 900"></svg>
+    <div id="loading-state">Loading graph…</div>
+  </div>
+  <aside>
+    <h2>Node types</h2>
+    <div id="legend"></div>
+    <h2 style="margin-top:20px;">Layout</h2>
+    <p style="font-size:12px; color:var(--muted); line-height:1.5;">
+      Outer ring = raw-material suppliers/countries. Next ring = raw materials.
+      Next ring = BHEL projects that consume them. Center = the customers
+      (NTPC, NPCIL, POWERGRID, the Navy, export clients) who ultimately
+      depend on those projects. A shock ripples inward.
+    </p>
+    <h2 style="margin-top:20px;">How this works</h2>
+    <p style="font-size:12px; color:var(--muted); line-height:1.5;">
+      Served live from the Nexus API on this machine. The dashed rings and
+      halo around each supplier/material show its real-world geopolitical
+      risk level (from public reporting). Node size = criticality score
+      from <code>/analysis/risk</code>. Clicking a node calls
+      <code>POST /simulation/cascading-failure</code> and highlights the
+      blast radius in red, ordered by hop count.
+    </p>
+    <div id="impact-panel" style="display:none;">
+      <h2>Blast radius</h2>
+      <div id="impact-summary" style="font-size:13px; margin-bottom:8px;"></div>
+      <ul id="impact-list"></ul>
+    </div>
+  </aside>
+</main>
+
+<script>
+const API = "";
+const COLORS = {
+  business_capability: "#a78bfa",
+  application: "#5b8cff",
+  service: "#34d399",
+  database: "#fbbf24",
+  cloud_resource: "#22d3ee",
+  vendor: "#f472b6",
+  raw_material: "#fb923c",
+  supplier: "#94a3b8",
+  project: "#2dd4bf",
+  customer: "#c4b5fd",
+};
+const RISK_COLORS = { high: "#ff5470", moderate: "#fbbf24", low: "#34d399" };
+const TIER_BY_TYPE = {
+  supplier: 0,
+  raw_material: 1, cloud_resource: 1, database: 1, vendor: 1,
+  project: 2, service: 2, application: 2, business_capability: 2,
+  customer: 3,
+};
+const TIER_RADIUS = [380, 280, 175, 70];
+const TIER_LABELS = ["Suppliers / Countries", "Raw Materials", "BHEL Projects", "Customers"];
+
+let token = null;
+let nodes = [], edges = [], riskById = {};
+let layout = {};
+
+function setStatus(text) { document.getElementById("status").textContent = text; }
+function tierFor(type) { return TIER_BY_TYPE[type] ?? 2; }
+
+async function api(path, options = {}) {
+  const headers = Object.assign(
+    { "Content-Type": "application/json" },
+    token ? { Authorization: "Bearer " + token } : {},
+    options.headers || {}
+  );
+  const res = await fetch(API + path, Object.assign({}, options, { headers }));
+  if (!res.ok) throw new Error(path + " -> " + res.status);
+  const ct = res.headers.get("content-type") || "";
+  return ct.includes("application/json") ? res.json() : null;
+}
+
+async function loginAsDemoViewer() {
+  const username = "demo-" + Math.random().toString(36).slice(2, 10);
+  const password = "demo-password-123";
+  await api("/auth/register", { method: "POST", body: JSON.stringify({ username, password }) });
+  const form = new URLSearchParams({ username, password });
+  const res = await fetch(API + "/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
+  const data = await res.json();
+  token = data.access_token;
+}
+
+function buildLegend() {
+  const el = document.getElementById("legend");
+  el.innerHTML = "";
+  const present = new Set(nodes.map(n => n.node_type));
+  Object.entries(COLORS).forEach(([type, color]) => {
+    if (!present.has(type)) return;
+    const row = document.createElement("div");
+    row.className = "legend-item";
+    row.innerHTML = `<span class="swatch" style="background:${color}"></span>${type.replace(/_/g, " ")}`;
+    el.appendChild(row);
+  });
+}
+
+function computeLayout() {
+  const cx = 450, cy = 450;
+  const byTier = {};
+  nodes.forEach(n => {
+    const t = tierFor(n.node_type);
+    (byTier[t] = byTier[t] || []).push(n);
+  });
+  Object.entries(byTier).forEach(([tier, list]) => {
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    const r = TIER_RADIUS[tier] ?? 380;
+    list.forEach((node, i) => {
+      const angle = (2 * Math.PI * i) / list.length - Math.PI / 2;
+      layout[node.id] = { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+    });
+  });
+}
+
+function radiusFor(nodeId) {
+  const score = (riskById[nodeId] && riskById[nodeId].criticality_score) || 0;
+  return 10 + score * 22;
+}
+
+function render(highlight) {
+  const svg = document.getElementById("canvas");
+  svg.innerHTML = "";
+  const ns = "http://www.w3.org/2000/svg";
+
+  const defs = document.createElementNS(ns, "defs");
+  defs.innerHTML = `<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M0,0L10,5L0,10z" fill="#3a4670"/></marker>`;
+  svg.appendChild(defs);
+
+  TIER_RADIUS.forEach((r, i) => {
+    const ring = document.createElementNS(ns, "circle");
+    ring.setAttribute("cx", 450); ring.setAttribute("cy", 450); ring.setAttribute("r", r);
+    ring.setAttribute("class", "ring-guide");
+    svg.appendChild(ring);
+    const label = document.createElementNS(ns, "text");
+    label.setAttribute("x", 450); label.setAttribute("y", 450 - r - 6);
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("class", "tier-label");
+    label.textContent = TIER_LABELS[i] || "";
+    svg.appendChild(label);
+  });
+
+  const impactedSet = highlight ? new Set(highlight.impacted.map(i => i.node_id)) : null;
+  const failedId = highlight ? highlight.failed_node_id : null;
+  const isDimmed = (id) => highlight && id !== failedId && !impactedSet.has(id);
+
+  edges.forEach(edge => {
+    const a = layout[edge.source_id], b = layout[edge.target_id];
+    if (!a || !b) return;
+    const isImpacted = impactedSet && (impactedSet.has(edge.source_id) || edge.source_id === failedId)
+      && (impactedSet.has(edge.target_id) || edge.target_id === failedId);
+    const line = document.createElementNS(ns, "line");
+    const ra = radiusFor(edge.source_id), rb = radiusFor(edge.target_id);
+    const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
+    line.setAttribute("x1", a.x + (dx / dist) * ra);
+    line.setAttribute("y1", a.y + (dy / dist) * ra);
+    line.setAttribute("x2", b.x - (dx / dist) * (rb + 6));
+    line.setAttribute("y2", b.y - (dy / dist) * (rb + 6));
+    line.setAttribute("marker-end", "url(#arrow)");
+    line.setAttribute("class", "edge-line" + (highlight ? (isImpacted ? " impacted" : " dimmed") : ""));
+    svg.appendChild(line);
+  });
+
+  nodes.forEach(node => {
+    const pos = layout[node.id];
+    if (!pos) return;
+    const g = document.createElementNS(ns, "g");
+    const r = radiusFor(node.id);
+    const dimmed = isDimmed(node.id);
+
+    const riskLevel = node.metadata && node.metadata.risk_level;
+    if (riskLevel && RISK_COLORS[riskLevel]) {
+      const halo = document.createElementNS(ns, "circle");
+      halo.setAttribute("cx", pos.x);
+      halo.setAttribute("cy", pos.y);
+      halo.setAttribute("r", r + 7);
+      halo.setAttribute("fill", "none");
+      halo.setAttribute("stroke", RISK_COLORS[riskLevel]);
+      halo.setAttribute("stroke-width", 3);
+      halo.setAttribute("class", "risk-halo" + (dimmed ? " dimmed" : ""));
+      g.appendChild(halo);
+    }
+
+    const circle = document.createElementNS(ns, "circle");
+    circle.setAttribute("cx", pos.x);
+    circle.setAttribute("cy", pos.y);
+    circle.setAttribute("r", r);
+    circle.setAttribute("fill", COLORS[node.node_type] || "#888");
+    let cls = "node-circle";
+    if (highlight) {
+      if (node.id === failedId) cls += " failed";
+      else if (impactedSet.has(node.id)) cls += " impacted";
+      else cls += " dimmed";
+    }
+    circle.setAttribute("class", cls);
+    circle.addEventListener("click", () => simulateFailure(node.id));
+    const title = document.createElementNS(ns, "title");
+    const meta = node.metadata || {};
+    let tip = `${node.name} (${node.node_type})\ncriticality: ${((riskById[node.id]||{}).criticality_score||0).toFixed(2)}`;
+    if (meta.risk_level) tip += `\nrisk: ${meta.risk_level}`;
+    if (meta.note) tip += `\n${meta.note}`;
+    title.textContent = tip;
+    circle.appendChild(title);
+    g.appendChild(circle);
+
+    const label = document.createElementNS(ns, "text");
+    label.setAttribute("x", pos.x);
+    label.setAttribute("y", pos.y + r + 12);
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("class", "node-label");
+    label.textContent = node.name.length > 20 ? node.name.slice(0, 19) + "…" : node.name;
+    g.appendChild(label);
+
+    svg.appendChild(g);
+  });
+}
+
+async function simulateFailure(nodeId) {
+  setStatus("simulating failure of " + nodeId + "…");
+  const result = await api("/simulation/cascading-failure", {
+    method: "POST",
+    body: JSON.stringify({ failed_node_id: nodeId }),
+  });
+  render(result);
+  const panel = document.getElementById("impact-panel");
+  panel.style.display = "block";
+  const originNode = nodes.find(n => n.id === nodeId);
+  document.getElementById("impact-summary").textContent =
+    `Failing "${(originNode && originNode.name) || nodeId}" impacts ${result.total_impacted} other node(s).`;
+  const list = document.getElementById("impact-list");
+  list.innerHTML = "";
+  result.impacted
+    .slice()
+    .sort((a, b) => a.depth - b.depth)
+    .forEach(impact => {
+      const node = nodes.find(n => n.id === impact.node_id);
+      const li = document.createElement("li");
+      li.innerHTML = `${(node && node.name) || impact.node_id} <span class="depth">— ${impact.depth} hop(s) away</span>`;
+      list.appendChild(li);
+    });
+  setStatus("showing blast radius for " + ((originNode && originNode.name) || nodeId));
+}
+
+function reset() {
+  render(null);
+  document.getElementById("impact-panel").style.display = "none";
+  setStatus(`${nodes.length} nodes / ${edges.length} edges — click a node, or use a scenario shortcut above`);
+}
+
+async function main() {
+  document.getElementById("reset-btn").addEventListener("click", reset);
+  document.getElementById("scenario-rare-earth").addEventListener("click", () => simulateFailure("supplier-china-rare-earth"));
+  document.getElementById("scenario-copper").addEventListener("click", () => simulateFailure("supplier-copper-imports"));
+  try {
+    await loginAsDemoViewer();
+    nodes = await api("/graph/nodes");
+    edges = await api("/graph/edges");
+    const risk = await api("/analysis/risk");
+    risk.scores.forEach(s => { riskById[s.node_id] = s; });
+
+    document.getElementById("loading-state").remove();
+    if (nodes.length === 0) {
+      document.getElementById("graph-wrap").insertAdjacentHTML(
+        "beforeend",
+        `<div id="empty-state">No graph data yet.<br/>Run the BHEL seed script, then reload this page.</div>`
+      );
+      setStatus("connected — graph is empty");
+      return;
+    }
+    buildLegend();
+    computeLayout();
+    reset();
+  } catch (err) {
+    setStatus("error: " + err.message);
+    document.getElementById("loading-state").textContent = "Failed to load: " + err.message;
+  }
+}
+
+main();
+</script>
+</body>
+</html>
