@@ -1,3 +1,4 @@
+import pytest
 from httpx import AsyncClient
 
 from tests.api.conftest import auth_headers, register_and_login
@@ -161,6 +162,92 @@ async def test_connected_components(client: AsyncClient) -> None:
         frozenset(["b"]),
         frozenset(["c"]),
     }
+
+
+async def test_weighted_shortest_path_prefers_lower_cost(client: AsyncClient) -> None:
+    token = await register_and_login(client, "weighted-path-admin")
+    headers = auth_headers(token)
+    for node_id in ("a", "b", "d"):
+        await client.post(
+            "/graph/nodes",
+            json={"id": node_id, "name": node_id, "node_type": "service", "metadata": {}},
+            headers=headers,
+        )
+    await client.post(
+        "/graph/edges",
+        json={"source_id": "a", "target_id": "b", "dependency_type": "depends_on", "weight": 1.0},
+        headers=headers,
+    )
+    await client.post(
+        "/graph/edges",
+        json={"source_id": "b", "target_id": "d", "dependency_type": "depends_on", "weight": 1.0},
+        headers=headers,
+    )
+    await client.post(
+        "/graph/edges",
+        json={"source_id": "a", "target_id": "d", "dependency_type": "uses", "weight": 10.0},
+        headers=headers,
+    )
+
+    response = await client.get(
+        "/graph/traverse/shortest-path-weighted",
+        params={"start_id": "a", "target_id": "d"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["node_ids"] == ["a", "b", "d"]
+    assert body["total_cost"] == pytest.approx(2.0)
+
+
+async def test_weighted_shortest_path_returns_404_when_unreachable(client: AsyncClient) -> None:
+    token = await register_and_login(client, "weighted-path-admin-2")
+    headers = auth_headers(token)
+    for node_id in ("x", "y"):
+        await client.post(
+            "/graph/nodes",
+            json={"id": node_id, "name": node_id, "node_type": "service", "metadata": {}},
+            headers=headers,
+        )
+
+    response = await client.get(
+        "/graph/traverse/shortest-path-weighted",
+        params={"start_id": "x", "target_id": "y"},
+        headers=headers,
+    )
+
+    assert response.status_code == 404
+
+
+async def test_max_flow_returns_flow_value_and_min_cut(client: AsyncClient) -> None:
+    token = await register_and_login(client, "maxflow-admin")
+    headers = auth_headers(token)
+    for node_id in ("s", "a", "t"):
+        await client.post(
+            "/graph/nodes",
+            json={"id": node_id, "name": node_id, "node_type": "service", "metadata": {}},
+            headers=headers,
+        )
+    await client.post(
+        "/graph/edges",
+        json={"source_id": "s", "target_id": "a", "dependency_type": "depends_on", "weight": 5.0},
+        headers=headers,
+    )
+    await client.post(
+        "/graph/edges",
+        json={"source_id": "a", "target_id": "t", "dependency_type": "depends_on", "weight": 3.0},
+        headers=headers,
+    )
+
+    response = await client.get(
+        "/graph/max-flow", params={"source_id": "s", "sink_id": "t"}, headers=headers
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["max_flow"] == pytest.approx(3.0)
+    assert [(e["source_id"], e["target_id"]) for e in body["min_cut_edges"]] == [("a", "t")]
 
 
 async def test_delete_node_cascades_edges(client: AsyncClient) -> None:

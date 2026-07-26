@@ -3,7 +3,7 @@ import pytest
 from nexus.graph.edge import DependencyType, Edge
 from nexus.graph.graph import Graph
 from nexus.graph.node import Node, NodeType
-from nexus.simulation.cascading_failure import simulate_cascading_failure
+from nexus.simulation.cascading_failure import simulate_cascading_failure, simulate_compound_failure
 
 
 def test_cascading_failure_propagates_to_all_dependents(make_graph) -> None:
@@ -64,3 +64,45 @@ def test_cascading_failure_filters_by_dependency_type() -> None:
         graph, "soft-dep", dependency_types={DependencyType.DEPENDS_ON}
     )
     assert report.impacted_node_ids == []
+
+
+def test_compound_failure_each_origin_impacts_its_own_branch(make_graph) -> None:
+    # a1 -> b1 -> shared ; a2 -> b2 -> shared -- failing b1 and b2 together
+    # should impact a1 and a2, each one hop from its own failed node.
+    graph = make_graph(
+        ["a1", "b1", "a2", "b2", "shared"],
+        [("a1", "b1"), ("b1", "shared"), ("a2", "b2"), ("b2", "shared")],
+    )
+
+    report = simulate_compound_failure(graph, ["b1", "b2"])
+
+    assert set(report.failed_node_ids) == {"b1", "b2"}
+    assert report.total_impacted == 2
+    assert set(report.impacted_node_ids) == {"a1", "a2"}
+    assert all(impact.depth == 1 for impact in report.impacted)
+
+
+def test_compound_failure_depth_is_from_nearest_failed_node(make_graph) -> None:
+    # x -> y -> z ; failing y and z together, x is 1 hop from y, not 2 from z.
+    graph = make_graph(["x", "y", "z"], [("x", "y"), ("y", "z")])
+
+    report = simulate_compound_failure(graph, ["y", "z"])
+
+    assert report.impacted_node_ids == ["x"]
+    assert report.impacted[0].depth == 1
+
+
+def test_compound_failure_dedupes_ids_preserving_order(make_graph) -> None:
+    graph = make_graph(["a", "b"], [("a", "b")])
+
+    report = simulate_compound_failure(graph, ["b", "b"])
+
+    assert report.failed_node_ids == ["b"]
+    assert report.impacted_node_ids == ["a"]
+
+
+def test_compound_failure_unknown_node_raises_error(make_graph) -> None:
+    graph = make_graph(["a"], [])
+
+    with pytest.raises(ValueError):
+        simulate_compound_failure(graph, ["a", "unknown"])

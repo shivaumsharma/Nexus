@@ -107,3 +107,44 @@ def find_single_points_of_failure(
     """
 
     return [score for score in rank_nodes_by_risk(graph) if score.criticality_score >= threshold]
+
+
+@dataclass(frozen=True, slots=True)
+class WeightedRiskScore:
+    """
+    A node's structural criticality combined with a real-world
+    likelihood-of-disruption signal supplied by the caller (this module
+    stays domain-agnostic about where that signal comes from).
+    """
+
+    node_id: str
+    criticality_score: float
+    likelihood: float
+    weighted_score: float
+
+
+def rank_nodes_by_weighted_risk(
+    graph: Graph, likelihood_by_node: dict[str, float] | None = None
+) -> list[WeightedRiskScore]:
+    """
+    Score every node as criticality_score * likelihood, where
+    likelihood is looked up per node_id in likelihood_by_node (a plain
+    "how likely is this node to actually be disrupted" multiplier
+    supplied by the caller) and defaults to 1.0 -- i.e. falls back to
+    pure structural criticality -- for any node not present in it.
+
+    Time complexity: O(V * (V + E)), dominated by rank_nodes_by_risk.
+    """
+
+    likelihood_by_node = likelihood_by_node or {}
+    weighted = [
+        WeightedRiskScore(
+            node_id=score.node_id,
+            criticality_score=score.criticality_score,
+            likelihood=likelihood_by_node.get(score.node_id, 1.0),
+            weighted_score=score.criticality_score * likelihood_by_node.get(score.node_id, 1.0),
+        )
+        for score in rank_nodes_by_risk(graph)
+    ]
+    weighted.sort(key=lambda w: w.weighted_score, reverse=True)
+    return weighted

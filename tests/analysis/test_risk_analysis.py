@@ -5,6 +5,7 @@ from nexus.analysis.risk_analysis import (
     compute_criticality_score,
     find_single_points_of_failure,
     rank_nodes_by_risk,
+    rank_nodes_by_weighted_risk,
 )
 
 
@@ -71,3 +72,34 @@ def test_find_single_points_of_failure_empty_when_threshold_too_high(make_graph)
     graph = make_graph(["a", "b", "c"], [("a", "b"), ("b", "c")])
 
     assert find_single_points_of_failure(graph, threshold=1.1) == []
+
+
+def test_weighted_risk_defaults_to_structural_score_when_no_likelihood(make_graph) -> None:
+    graph = make_graph(["a", "b", "c"], [("a", "b"), ("b", "c")])
+
+    weighted = rank_nodes_by_weighted_risk(graph)
+
+    for score in weighted:
+        assert score.likelihood == pytest.approx(1.0)
+        assert score.weighted_score == pytest.approx(score.criticality_score)
+
+
+def test_weighted_risk_applies_likelihood_multiplier(make_graph) -> None:
+    graph = make_graph(["a", "b", "c"], [("a", "b"), ("b", "c")])
+
+    weighted = rank_nodes_by_weighted_risk(graph, {"c": 0.5})
+    by_id = {score.node_id: score for score in weighted}
+
+    assert by_id["c"].criticality_score == pytest.approx(1.0)
+    assert by_id["c"].likelihood == pytest.approx(0.5)
+    assert by_id["c"].weighted_score == pytest.approx(0.5)
+    assert by_id["b"].weighted_score == pytest.approx(by_id["b"].criticality_score)
+
+
+def test_weighted_risk_can_reorder_by_likelihood(make_graph) -> None:
+    graph = make_graph(["a", "b", "c"], [("a", "b"), ("b", "c")])
+    # c has the higher structural score (1.0) but a low likelihood (0.1),
+    # so b (score 0.5, likelihood 1.0) should out-rank it once weighted.
+    weighted = rank_nodes_by_weighted_risk(graph, {"c": 0.1, "b": 1.0})
+
+    assert weighted[0].node_id == "b"

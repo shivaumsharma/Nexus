@@ -12,6 +12,9 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nexus.algorithms import bfs, connected_components, cycle_detection, dfs
+from nexus.algorithms.dijkstra import WeightedPath, dijkstra_shortest_path
+from nexus.algorithms.max_flow import MaxFlowResult
+from nexus.algorithms.max_flow import max_flow as run_max_flow_algorithm
 from nexus.algorithms.topological_sort import topological_sort as run_topological_sort_algorithm
 from nexus.graph.edge import DependencyType, Edge
 from nexus.graph.node import Node, NodeType
@@ -104,3 +107,15 @@ async def run_weakly_connected_components(session: AsyncSession) -> list[list[st
 async def run_strongly_connected_components(session: AsyncSession) -> list[list[str]]:
     graph = await repo.load_graph(session)
     return connected_components.strongly_connected_components(graph)
+
+
+async def run_weighted_shortest_path(
+    session: AsyncSession, start_id: str, target_id: str
+) -> WeightedPath | None:
+    graph = await repo.load_graph(session)
+    return dijkstra_shortest_path(graph, start_id, target_id)
+
+
+async def run_max_flow(session: AsyncSession, source_id: str, sink_id: str) -> MaxFlowResult:
+    graph = await repo.load_graph(session)
+    return run_max_flow_algorithm(graph, source_id, sink_id)

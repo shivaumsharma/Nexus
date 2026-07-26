@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from nexus.api.routers import analysis, auth, demo, graph, simulation
+from nexus.api.routers import analysis, auth, demo, graph, news, recommendation, simulation
 from nexus.core.config import get_settings
 from nexus.db.session import init_db
 from nexus.graph.exceptions import (
@@ -44,7 +44,9 @@ def create_app() -> FastAPI:
     app.include_router(graph.router)
     app.include_router(simulation.router)
     app.include_router(analysis.router)
+    app.include_router(recommendation.router)
     app.include_router(demo.router)
+    app.include_router(news.router)
 
     @app.exception_handler(NodeNotFoundError)
     @app.exception_handler(EdgeNotFoundError)

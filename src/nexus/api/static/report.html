@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Nexus — BHEL Supply Chain Risk Report</title>
+<style>
+  :root {
+    --text: #1a1f2e;
+    --muted: #5a6478;
+    --border: #dde2ee;
+    --accent: #3452c8;
+    --danger: #c8304a;
+    --bg-soft: #f5f7fb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 860px;
+    padding: 40px 32px 80px;
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    line-height: 1.55;
+    background: white;
+  }
+  .toolbar {
+    position: sticky; top: 0; background: white;
+    padding: 12px 0; margin-bottom: 24px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .toolbar button {
+    background: var(--accent); color: white; border: none; padding: 9px 16px;
+    border-radius: 6px; font-size: 14px; cursor: pointer;
+  }
+  .toolbar span { font-size: 13px; color: var(--muted); }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+  h3 { font-size: 14px; margin: 22px 0 6px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin: 0 0 4px; }
+  .caveat {
+    font-size: 12px; color: var(--muted); background: var(--bg-soft);
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin: 16px 0;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 0.03em; }
+  tr.spof td { background: rgba(200,48,74,0.06); }
+  .badge {
+    display: inline-block; font-size: 10px; padding: 1px 7px; border-radius: 999px;
+    background: var(--bg-soft); border: 1px solid var(--border); color: var(--muted); text-transform: capitalize;
+  }
+  .badge.risk-high { background: rgba(200,48,74,0.1); color: var(--danger); border-color: rgba(200,48,74,0.3); }
+  .badge.risk-moderate { background: rgba(180,130,20,0.1); color: #8a6510; border-color: rgba(180,130,20,0.3); }
+  .badge.risk-low { background: rgba(30,140,90,0.1); color: #1e7a4f; border-color: rgba(30,140,90,0.3); }
+  .scenario-block { border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; page-break-inside: avoid; }
+  .impact-line { font-size: 13px; padding: 4px 0; border-bottom: 1px dashed var(--border); }
+  .news-item { font-size: 12px; margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--border); }
+  .news-item .date { color: var(--accent); font-weight: 600; margin-right: 6px; }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  @media print {
+    .toolbar { display: none; }
+    body { padding: 0 20px; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <span id="status">Loading report…</span>
+    <button onclick="window.print()">Print / Save as PDF</button>
+  </div>
+
+  <h1>Nexus — BHEL Supply Chain &amp; Geopolitical Risk Report</h1>
+  <p class="subtitle" id="generated-at"></p>
+  <div class="caveat">
+    Illustrative model built from public reporting on Bharat Heavy Electricals
+    Ltd.'s (BHEL) real, named current projects and their raw-material
+    dependencies. This is not BHEL's actual confidential procurement data.
+    News/trend figures are dated per item and were researched at a point in
+    time (not a live feed) -- treat this as a demonstration of supply-chain
+    risk analysis methodology, not investment or procurement guidance.
+  </div>
+
+  <h2>1. Risk ranking</h2>
+  <p class="subtitle">Every node, ranked by criticality score: the share of the graph that would be impacted if it failed. Weighted score additionally factors in each node's real-world likelihood of disruption (from its modeled risk level).</p>
+  <table id="risk-table">
+    <thead><tr><th>Node</th><th>Type</th><th>Criticality</th><th>Weighted score</th><th>Direct dependents</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <h2>2. Single points of failure</h2>
+  <p class="subtitle">Nodes at or above a 10% criticality threshold -- disruption here has outsized, disproportionate reach.</p>
+  <table id="spof-table">
+    <thead><tr><th>Node</th><th>Type</th><th>Criticality</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <h2>3. Mitigation recommendations</h2>
+  <p class="subtitle">For each single point of failure above, whether the graph already models an alternate node of the same type to diversify to, and the criticality reduction that redirecting the largest dependent would produce.</p>
+  <div class="caveat">
+    Candidates are purely structural (same node type, not already connected)
+    and illustrative of the mitigation engine's mechanics -- not vetted,
+    real-world alternate suppliers.
+  </div>
+  <table id="mitigation-table">
+    <thead><tr><th>Node</th><th>Diversification candidate(s)</th><th>Bottleneck capacity</th><th>Criticality: before &rarr; after</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <h2>4. Scenario deep-dives</h2>
+  <p class="subtitle">Simulated cascading failure for the three highest-signal real 2025-26 supply-chain events in this model.</p>
+  <div id="scenarios"></div>
+
+  <h2>5. Compound scenario</h2>
+  <p class="subtitle">The rare-earth and copper shocks simulated simultaneously, showing overlap: the combined blast radius is smaller than the sum of the two individual ones because some nodes depend on both.</p>
+  <div id="compound-scenario"></div>
+
+  <footer>
+    Generated client-side from the live Nexus API (<code>/analysis/risk</code>, <code>/analysis/risk/weighted</code>, <code>/analysis/spof</code>, <code>/recommendation/mitigations</code>, <code>/simulation/cascading-failure</code>, <code>/simulation/compound-failure</code>).
+    Source: <a href="/demo">interactive graph</a>.
+  </footer>
+
+<script>
+const API = "";
+let token = null;
+let nodes = [], edges = [];
+
+function nodeById(id) { return nodes.find(n => n.id === id); }
+
+async function api(path, options = {}) {
+  const headers = Object.assign(
+    { "Content-Type": "application/json" },
+    token ? { Authorization: "Bearer " + token } : {},
+    options.headers || {}
+  );
+  const res = await fetch(API + path, Object.assign({}, options, { headers }));
+  if (!res.ok) throw new Error(path + " -> " + res.status);
+  const ct = res.headers.get("content-type") || "";
+  return ct.includes("application/json") ? res.json() : null;
+}
+
+async function loginAsDemoViewer() {
+  const username = "report-" + Math.random().toString(36).slice(2, 10);
+  const password = "demo-password-123";
+  await api("/auth/register", { method: "POST", body: JSON.stringify({ username, password }) });
+  const form = new URLSearchParams({ username, password });
+  const res = await fetch(API + "/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
+  token = (await res.json()).access_token;
+}
+
+function buildTrendChartSVG(trend, label) {
+  const w = 500, h = 90, padX = 30, padY = 18;
+  const values = trend.map(t => t.value);
+  const min = Math.min(...values), max = Math.max(...values);
+  const range = (max - min) || Math.max(1, max * 0.1) || 1;
+  const stepX = trend.length > 1 ? (w - padX * 2) / (trend.length - 1) : 0;
+  const points = trend.map((t, i) => ({
+    x: padX + i * stepX,
+    y: h - padY - ((t.value - min) / range) * (h - padY * 2),
+    ...t,
+  }));
+  const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const dots = points.map(p => `
+    <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="#3452c8"></circle>
+    <text x="${p.x.toFixed(1)}" y="${(p.y - 7).toFixed(1)}" text-anchor="middle" font-size="9" fill="#1a1f2e">${p.value}</text>
+    <text x="${p.x.toFixed(1)}" y="${h - 3}" text-anchor="middle" font-size="8" fill="#5a6478">${p.date}</text>
+  `).join("");
+  return `<div style="margin:10px 0;">
+    <div style="font-size:11px; color:#5a6478; margin-bottom:4px;">${label || "Trend"}</div>
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%; max-width:500px; height:${h}px;">
+      <path d="${pathD}" fill="none" stroke="#3452c8" stroke-width="2"></path>
+      ${dots}
+    </svg>
+  </div>`;
+}
+
+function renderTable(tbodyId, scores, { includeDependents = false, weightedById = null } = {}) {
+  const tbody = document.querySelector(`#${tbodyId} tbody`);
+  tbody.innerHTML = scores.map(s => {
+    const node = nodeById(s.node_id);
+    const spofClass = s.criticality_score >= 0.1 ? "spof" : "";
+    const weighted = weightedById && weightedById[s.node_id];
+    return `<tr class="${spofClass}">
+      <td>${(node && node.name) || s.node_id}</td>
+      <td><span class="badge">${(node && node.node_type.replace(/_/g, " ")) || ""}</span></td>
+      <td>${s.criticality_score.toFixed(2)}</td>
+      ${weightedById ? `<td>${(weighted ? weighted.weighted_score : s.criticality_score).toFixed(2)}</td>` : ""}
+      ${includeDependents ? `<td>${s.direct_dependents}</td>` : ""}
+    </tr>`;
+  }).join("");
+}
+
+function renderMitigationTable(recommendations) {
+  const tbody = document.querySelector("#mitigation-table tbody");
+  if (!recommendations.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted);">No single points of failure met the threshold.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = recommendations.map(rec => {
+    const node = nodeById(rec.node_id);
+    const candidateNames = rec.diversification_candidates.length
+      ? rec.diversification_candidates.map(id => (nodeById(id) || {}).name || id).join(", ")
+      : "none modeled";
+    const beforeAfter = rec.projected_criticality_score !== null
+      ? `${rec.criticality_score.toFixed(2)} &rarr; ${rec.projected_criticality_score.toFixed(2)}`
+      : `${rec.criticality_score.toFixed(2)} (no mitigation modeled)`;
+    return `<tr class="${rec.diversification_candidates.length ? "" : "spof"}">
+      <td>${(node && node.name) || rec.node_id}</td>
+      <td>${candidateNames}</td>
+      <td>${rec.bottleneck_capacity.toFixed(2)}</td>
+      <td>${beforeAfter}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function renderScenario(nodeId) {
+  const node = nodeById(nodeId);
+  if (!node) return "";
+  const meta = node.metadata || {};
+  const result = await api("/simulation/cascading-failure", {
+    method: "POST",
+    body: JSON.stringify({ failed_node_id: nodeId }),
+  });
+  const impactRows = result.impacted
+    .slice()
+    .sort((a, b) => a.depth - b.depth)
+    .map(i => `<div class="impact-line">${(nodeById(i.node_id) || {}).name || i.node_id} — ${i.depth} hop(s) away</div>`)
+    .join("");
+  let newsHtml = "";
+  let newsLabel = "Latest &amp; trending";
+  if (meta.news_query) {
+    try {
+      const live = await api("/news?q=" + encodeURIComponent(meta.news_query));
+      if (live.articles && live.articles.length) {
+        newsLabel = "Latest &amp; trending (live)";
+        newsHtml = live.articles
+          .map(a => `<div class="news-item"><span class="date">${(a.published_at || "").slice(0, 10)}</span>${a.title}${a.source ? ` — ${a.source}` : ""}</div>`)
+          .join("");
+      }
+    } catch (err) {
+      // fall through to static news below
+    }
+  }
+  if (!newsHtml) {
+    newsLabel = "Latest &amp; trending (cached research)";
+    newsHtml = (meta.latest_news || [])
+      .map(n => `<div class="news-item"><span class="date">${n.date}</span>${n.text}</div>`)
+      .join("");
+  }
+  const trendChart = meta.trend && meta.trend.length ? buildTrendChartSVG(meta.trend, meta.trend_label) : "";
+
+  return `<div class="scenario-block">
+    <h3 style="margin-top:0;">${node.name} ${meta.risk_level ? `<span class="badge risk-${meta.risk_level}">${meta.risk_level} risk</span>` : ""}</h3>
+    ${meta.origin_country ? `<p style="font-size:13px; margin:4px 0;"><strong>Origin:</strong> ${meta.origin_country}</p>` : ""}
+    ${meta.explanation ? `<p style="font-size:13px;">${meta.explanation}</p>` : ""}
+    ${trendChart}
+    <p style="font-size:13px;"><strong>If this fails:</strong> impacts ${result.total_impacted} other node(s).</p>
+    ${impactRows}
+    ${newsHtml ? `<h4 style="font-size:12px; margin:12px 0 4px; color:#5a6478; text-transform:uppercase;">${newsLabel}</h4>${newsHtml}` : ""}
+  </div>`;
+}
+
+async function renderCompoundScenario() {
+  const ids = ["supplier-china-rare-earth", "supplier-copper-imports"];
+  const [rareEarthResult, copperResult, compoundResult] = await Promise.all([
+    api("/simulation/cascading-failure", {
+      method: "POST",
+      body: JSON.stringify({ failed_node_id: ids[0] }),
+    }),
+    api("/simulation/cascading-failure", {
+      method: "POST",
+      body: JSON.stringify({ failed_node_id: ids[1] }),
+    }),
+    api("/simulation/compound-failure", {
+      method: "POST",
+      body: JSON.stringify({ failed_node_ids: ids }),
+    }),
+  ]);
+
+  const sumIndividual = rareEarthResult.total_impacted + copperResult.total_impacted;
+  const overlap = sumIndividual - compoundResult.total_impacted;
+  const names = ids.map(id => (nodeById(id) || {}).name || id).join(" + ");
+  const impactRows = compoundResult.impacted
+    .slice()
+    .sort((a, b) => a.depth - b.depth)
+    .map(i => `<div class="impact-line">${(nodeById(i.node_id) || {}).name || i.node_id} — ${i.depth} hop(s) away</div>`)
+    .join("");
+
+  document.getElementById("compound-scenario").innerHTML = `<div class="scenario-block">
+    <h3 style="margin-top:0;">${names} (simultaneous)</h3>
+    <p style="font-size:13px;"><strong>Combined impact:</strong> ${compoundResult.total_impacted} node(s), vs. ${sumIndividual} if the two failures shared no dependents (${overlap} node(s) of overlap).</p>
+    ${impactRows}
+  </div>`;
+}
+
+async function main() {
+  document.getElementById("generated-at").textContent = "Generated " + new Date().toString();
+  try {
+    await loginAsDemoViewer();
+    nodes = await api("/graph/nodes");
+    edges = await api("/graph/edges");
+    const risk = await api("/analysis/risk");
+    const weightedRisk = await api("/analysis/risk/weighted");
+    const weightedById = {};
+    weightedRisk.scores.forEach(s => { weightedById[s.node_id] = s; });
+
+    renderTable("risk-table", risk.scores, { includeDependents: true, weightedById });
+
+    const spofResult = await api("/analysis/spof?threshold=0.1");
+    renderTable("spof-table", spofResult.scores, {});
+
+    const mitigations = await api("/recommendation/mitigations?threshold=0.1");
+    renderMitigationTable(mitigations.recommendations);
+
+    const scenarioIds = ["supplier-china-rare-earth", "supplier-copper-imports", "supplier-crgo-steel"];
+    const blocks = await Promise.all(scenarioIds.map(renderScenario));
+    document.getElementById("scenarios").innerHTML = blocks.join("");
+
+    await renderCompoundScenario();
+
+    document.getElementById("status").textContent = `${nodes.length} nodes / ${edges.length} edges analyzed`;
+  } catch (err) {
+    document.getElementById("status").textContent = "Error: " + err.message;
+  }
+}
+
+main();
+</script>
+</body>
+</html>

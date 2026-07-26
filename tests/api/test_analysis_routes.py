@@ -41,3 +41,40 @@ async def test_spof_respects_threshold(client: AsyncClient) -> None:
 
     assert response.status_code == 200
     assert [score["node_id"] for score in response.json()["scores"]] == ["c"]
+
+
+async def test_weighted_risk_defaults_to_structural_score(client: AsyncClient) -> None:
+    token = await register_and_login(client, "weighted-risk-admin")
+    await _seed_chain_graph(client, token)
+
+    response = await client.get("/analysis/risk/weighted", headers=auth_headers(token))
+
+    assert response.status_code == 200
+    scores = {s["node_id"]: s for s in response.json()["scores"]}
+    assert scores["c"]["likelihood"] == 1.0
+    assert scores["c"]["weighted_score"] == scores["c"]["criticality_score"]
+
+
+async def test_weighted_risk_applies_risk_level_metadata(client: AsyncClient) -> None:
+    token = await register_and_login(client, "weighted-risk-admin-2")
+    headers = auth_headers(token)
+    for node_id, metadata in (("a", {}), ("b", {}), ("c", {"risk_level": "low"})):
+        await client.post(
+            "/graph/nodes",
+            json={"id": node_id, "name": node_id, "node_type": "service", "metadata": metadata},
+            headers=headers,
+        )
+    for source, target in (("a", "b"), ("b", "c")):
+        await client.post(
+            "/graph/edges",
+            json={"source_id": source, "target_id": target, "dependency_type": "depends_on"},
+            headers=headers,
+        )
+
+    response = await client.get("/analysis/risk/weighted", headers=headers)
+
+    assert response.status_code == 200
+    scores = {s["node_id"]: s for s in response.json()["scores"]}
+    assert scores["c"]["criticality_score"] == 1.0
+    assert scores["c"]["likelihood"] == 0.25
+    assert scores["c"]["weighted_score"] == 0.25

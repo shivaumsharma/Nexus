@@ -49,9 +49,25 @@
   .scenario-bar .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   main { flex: 1; display: flex; min-height: 0; }
   #graph-wrap { flex: 1; position: relative; overflow: hidden; }
-  svg { width: 100%; height: 100%; display: block; cursor: default; }
+  #canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  #canvas.panning { cursor: grabbing; }
+  #resize-handle {
+    width: 6px;
+    flex-shrink: 0;
+    cursor: col-resize;
+    background: var(--border);
+  }
+  #resize-handle:hover, #resize-handle.dragging { background: var(--accent); }
+  #zoom-hint {
+    position: absolute; bottom: 10px; left: 10px;
+    font-size: 11px; color: var(--muted);
+    background: rgba(19,26,46,0.85); padding: 4px 9px; border-radius: 6px;
+    border: 1px solid var(--border); pointer-events: none;
+  }
   aside {
-    width: 320px;
+    width: 340px;
+    min-width: 260px;
+    max-width: 640px;
     border-left: 1px solid var(--border);
     background: var(--panel);
     padding: 16px;
@@ -59,9 +75,11 @@
     flex-shrink: 0;
   }
   aside h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  aside h4 { font-size: 11px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  #legend-section { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
   .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; }
   .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-  #impact-panel { margin-top: 20px; }
+  #impact-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
   #impact-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
   #impact-list li { padding: 6px 8px; border-radius: 6px; margin-bottom: 4px; background: rgba(255,84,112,0.12); border: 1px solid rgba(255,84,112,0.3); }
   #impact-list li .depth { color: var(--muted); font-size: 11px; }
@@ -78,6 +96,12 @@
   button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
   button.scenario { background: rgba(255,84,112,0.15); border: 1px solid rgba(255,84,112,0.4); color: #ffb3c0; }
   button.scenario:hover { background: rgba(255,84,112,0.28); }
+  button.scenario.active { background: rgba(255,84,112,0.55); border-color: var(--danger); color: #fff; }
+  button.combined { background: rgba(91,140,255,0.18); border: 1px solid rgba(91,140,255,0.4); color: #bcd0ff; }
+  button.combined:disabled { opacity: 0.35; cursor: not-allowed; }
+  #mitigation-block { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: rgba(52,211,153,0.08); border: 1px solid rgba(52,211,153,0.25); font-size: 13px; }
+  #mitigation-block h4 { margin: 0 0 6px; font-size: 11px; color: var(--ok); text-transform: uppercase; letter-spacing: 0.04em; }
+  .weighted-risk-line { font-size: 13px; margin: 6px 0; }
   #empty-state, #loading-state {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     color: var(--muted); font-size: 14px; text-align: center; padding: 20px; flex-direction: column; gap: 10px;
@@ -89,21 +113,50 @@
   .node-circle.dimmed { opacity: 0.15; }
   .node-circle.impacted { stroke: var(--danger); stroke-width: 3; }
   .node-circle.failed { stroke: white; stroke-width: 3; }
+  .node-circle.selected { stroke: var(--accent); stroke-width: 3; }
   .risk-halo { pointer-events: none; opacity: 0.35; transition: opacity 0.2s; }
   .risk-halo.dimmed { opacity: 0.05; }
-  .edge-line { stroke: #3a4670; stroke-width: 1.2; transition: opacity 0.2s, stroke 0.2s; }
-  .edge-line.dimmed { opacity: 0.06; }
-  .edge-line.impacted { stroke: var(--danger); stroke-width: 2; }
+  .edge-line { stroke: #3a4670; stroke-width: 1.2; opacity: 0.5; transition: opacity 0.2s, stroke 0.2s; }
+  .edge-line.dimmed { opacity: 0.05; }
+  .edge-line.impacted { stroke: var(--danger); stroke-width: 2; opacity: 1; }
+  .edge-line.active { stroke: var(--accent); stroke-width: 2; opacity: 0.9; }
   .ring-guide { fill: none; stroke: rgba(255,255,255,0.05); stroke-dasharray: 2 6; }
   code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
-  .risk-note { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0 0 14px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; text-transform: capitalize; }
+  .badge.risk-high { background: rgba(255,84,112,0.18); color: #ffb3c0; border: 1px solid rgba(255,84,112,0.4); }
+  .badge.risk-moderate { background: rgba(251,191,36,0.18); color: #fde68a; border: 1px solid rgba(251,191,36,0.4); }
+  .badge.risk-low { background: rgba(52,211,153,0.18); color: #a7f3d0; border: 1px solid rgba(52,211,153,0.4); }
+  .type-badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; color: #0b1020; font-weight: 600; text-transform: capitalize; }
+  .detail-row { font-size: 13px; line-height: 1.5; margin: 6px 0; color: var(--text); }
+  .detail-row strong { color: var(--muted); font-weight: 600; }
+  .detail-explanation { font-size: 13px; line-height: 1.55; margin: 10px 0; padding: 10px; border-radius: 8px; background: rgba(91,140,255,0.08); border: 1px solid rgba(91,140,255,0.25); }
+  .news-list { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  .news-list li { padding: 8px 0; border-bottom: 1px dashed var(--border); line-height: 1.5; }
+  .news-list li:last-child { border-bottom: none; }
+  .news-date { display: block; color: var(--accent); font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+  #default-info p { font-size: 12px; color: var(--muted); line-height: 1.5; }
 </style>
 </head>
 <body>
 <header>
-  <div>
-    <h1>Nexus — BHEL Supply Chain & Geopolitical Risk</h1>
-    <p>An illustrative model of BHEL's real, publicly-known projects and material dependencies, built to show what happens if a raw-material source gets disrupted (tariffs, export bans, supply shocks). Not BHEL's actual confidential procurement data.</p>
+  <div style="display:flex; align-items:flex-start; gap:12px;">
+    <svg width="38" height="38" viewBox="0 0 40 40" style="flex-shrink:0; margin-top:2px;" aria-label="BHEL-inspired emblem (original mark, not the official BHEL logo)">
+      <circle cx="20" cy="20" r="9" fill="#f97316"/>
+      <g stroke="#f97316" stroke-width="2.5" stroke-linecap="round">
+        <line x1="20" y1="2" x2="20" y2="7"/>
+        <line x1="20" y1="33" x2="20" y2="38"/>
+        <line x1="2" y1="20" x2="7" y2="20"/>
+        <line x1="33" y1="20" x2="38" y2="20"/>
+        <line x1="7.3" y1="7.3" x2="10.8" y2="10.8"/>
+        <line x1="29.2" y1="29.2" x2="32.7" y2="32.7"/>
+        <line x1="7.3" y1="32.7" x2="10.8" y2="29.2"/>
+        <line x1="29.2" y1="10.8" x2="32.7" y2="7.3"/>
+      </g>
+    </svg>
+    <div>
+      <h1>Nexus — <span style="color:#f97316;">BHEL</span> Supply Chain &amp; Geopolitical Risk</h1>
+      <p>An illustrative model of BHEL's real, publicly-known projects and material dependencies, built to show what happens if a raw-material source gets disrupted (tariffs, export bans, supply shocks). Not BHEL's actual confidential procurement data.</p>
+    </div>
   </div>
   <div style="display:flex; align-items:center; gap:10px;">
     <span id="status">connecting…</span>
@@ -111,35 +164,49 @@
   </div>
 </header>
 <div class="scenario-bar">
-  <span class="label">Real 2025 scenarios:</span>
-  <button class="scenario" id="scenario-rare-earth">China halts rare-earth magnet exports</button>
-  <button class="scenario" id="scenario-copper">Global copper supply shock</button>
-  <span class="label" style="margin-left:auto;">or click any node below</span>
+  <span class="label">Real 2025-26 scenarios (toggle 2+ to combine):</span>
+  <button class="scenario" data-node="supplier-china-rare-earth" id="scenario-rare-earth">China halts rare-earth magnet exports</button>
+  <button class="scenario" data-node="supplier-copper-imports" id="scenario-copper">Global copper supply shock</button>
+  <button class="scenario" data-node="supplier-crgo-steel" id="scenario-crgo">CRGO transformer-steel anti-dumping shock</button>
+  <button class="combined" id="scenario-combined" disabled>Simulate combined</button>
+  <a href="/demo/report" target="_blank" class="label" style="margin-left:auto; color:var(--accent); text-decoration:none;">&#128196; Generate report</a>
 </div>
 <main>
   <div id="graph-wrap">
     <svg id="canvas" viewBox="0 0 900 900"></svg>
     <div id="loading-state">Loading graph…</div>
+    <div id="zoom-hint">scroll to zoom · drag to pan · drag the divider to resize this panel &rarr;</div>
   </div>
+  <div id="resize-handle"></div>
   <aside>
-    <h2>Node types</h2>
-    <div id="legend"></div>
-    <h2 style="margin-top:20px;">Layout</h2>
-    <p style="font-size:12px; color:var(--muted); line-height:1.5;">
-      Outer ring = raw-material suppliers/countries. Next ring = raw materials.
-      Next ring = BHEL projects that consume them. Center = the customers
-      (NTPC, NPCIL, POWERGRID, the Navy, export clients) who ultimately
-      depend on those projects. A shock ripples inward.
-    </p>
-    <h2 style="margin-top:20px;">How this works</h2>
-    <p style="font-size:12px; color:var(--muted); line-height:1.5;">
-      Served live from the Nexus API on this machine. The dashed rings and
-      halo around each supplier/material show its real-world geopolitical
-      risk level (from public reporting). Node size = criticality score
-      from <code>/analysis/risk</code>. Clicking a node calls
-      <code>POST /simulation/cascading-failure</code> and highlights the
-      blast radius in red, ordered by hop count.
-    </p>
+    <div id="legend-section">
+      <h2>Node types</h2>
+      <div id="legend"></div>
+    </div>
+
+    <div id="context-panel">
+      <div id="default-info">
+        <h2>Layout</h2>
+        <p>
+          Outer ring = raw-material suppliers/countries. Next ring = raw
+          materials. Next ring = BHEL projects that consume them. Center =
+          the customers (NTPC, NPCIL, POWERGRID, the Navy, export clients)
+          who ultimately depend on those projects. A shock ripples inward.
+        </p>
+        <h2 style="margin-top:20px;">How this works</h2>
+        <p>
+          Served live from the Nexus API on this machine. Risk halos show
+          real-world geopolitical risk (from public reporting, dated where
+          shown). Node size = criticality score from
+          <code>/analysis/risk</code>. <strong style="color:var(--text)">Click any node</strong>
+          to see where its material comes from, why it matters, and the
+          latest news about it. From there you can simulate its failure via
+          <code>POST /simulation/cascading-failure</code>.
+        </p>
+      </div>
+      <div id="node-details" style="display:none;"></div>
+    </div>
+
     <div id="impact-panel" style="display:none;">
       <h2>Blast radius</h2>
       <div id="impact-summary" style="font-size:13px; margin-bottom:8px;"></div>
@@ -173,11 +240,89 @@ const TIER_RADIUS = [380, 280, 175, 70];
 const TIER_LABELS = ["Suppliers / Countries", "Raw Materials", "BHEL Projects", "Customers"];
 
 let token = null;
-let nodes = [], edges = [], riskById = {};
+let nodes = [], edges = [], riskById = {}, weightedRiskById = {}, mitigationById = {};
 let layout = {};
+let selectedNodeId = null;
+let currentFailure = null;
+let toggledScenarios = new Set();
+let viewState = { scale: 1, tx: 0, ty: 0 };
 
 function setStatus(text) { document.getElementById("status").textContent = text; }
+
+function applyViewTransform() {
+  const g = document.getElementById("viewport-group");
+  if (!g) return;
+  const { scale, tx, ty } = viewState;
+  g.setAttribute(
+    "transform",
+    `translate(${tx},${ty}) translate(450,450) scale(${scale}) translate(-450,-450)`
+  );
+}
+
+function resetView() {
+  viewState = { scale: 1, tx: 0, ty: 0 };
+  applyViewTransform();
+}
+
+function setupPanAndZoom() {
+  const svg = document.getElementById("canvas");
+  let isPanning = false;
+  let panStart = { x: 0, y: 0 };
+  let panOrigin = { tx: 0, ty: 0 };
+
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.9 : 1.1;
+    viewState.scale = Math.min(4, Math.max(0.4, viewState.scale * factor));
+    applyViewTransform();
+  }, { passive: false });
+
+  svg.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".node-circle")) return;
+    isPanning = true;
+    panStart = { x: e.clientX, y: e.clientY };
+    panOrigin = { tx: viewState.tx, ty: viewState.ty };
+    svg.classList.add("panning");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!isPanning) return;
+    const unitsPerPixel = 900 / svg.clientWidth;
+    viewState.tx = panOrigin.tx + (e.clientX - panStart.x) * unitsPerPixel;
+    viewState.ty = panOrigin.ty + (e.clientY - panStart.y) * unitsPerPixel;
+    applyViewTransform();
+  });
+  window.addEventListener("mouseup", () => {
+    isPanning = false;
+    svg.classList.remove("panning");
+  });
+}
+
+function setupSidebarResize() {
+  const handle = document.getElementById("resize-handle");
+  const asideEl = document.querySelector("aside");
+  let dragging = false, startX = 0, startWidth = 0;
+
+  handle.addEventListener("mousedown", (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startWidth = asideEl.getBoundingClientRect().width;
+    handle.classList.add("dragging");
+    document.body.style.userSelect = "none";
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const delta = startX - e.clientX;
+    const newWidth = Math.min(640, Math.max(260, startWidth + delta));
+    asideEl.style.width = newWidth + "px";
+  });
+  window.addEventListener("mouseup", () => {
+    dragging = false;
+    handle.classList.remove("dragging");
+    document.body.style.userSelect = "";
+  });
+}
 function tierFor(type) { return TIER_BY_TYPE[type] ?? 2; }
+function nodeById(id) { return nodes.find(n => n.id === id); }
 
 async function api(path, options = {}) {
   const headers = Object.assign(
@@ -240,7 +385,198 @@ function radiusFor(nodeId) {
   return 10 + score * 22;
 }
 
-function render(highlight) {
+// -- Auto-generated explanations for nodes without curated metadata --------
+function neighborsOf(nodeId) {
+  const outgoing = edges.filter(e => e.source_id === nodeId);
+  const incoming = edges.filter(e => e.target_id === nodeId);
+  return { outgoing, incoming, ids: new Set([nodeId, ...outgoing.map(e => e.target_id), ...incoming.map(e => e.source_id)]) };
+}
+
+function describeNode(node) {
+  const { outgoing, incoming } = neighborsOf(node.id);
+  if (node.node_type === "raw_material") {
+    const sourcedFrom = outgoing.find(e => e.dependency_type === "sourced_from");
+    const supplier = sourcedFrom && nodeById(sourcedFrom.target_id);
+    const requiredBy = incoming.filter(e => e.dependency_type === "requires").map(e => nodeById(e.source_id)).filter(Boolean);
+    return `Sourced from ${supplier ? supplier.name : "an unmodeled supplier"}. `
+      + (requiredBy.length ? `Required by ${requiredBy.length} project(s): ${requiredBy.map(n => n.name).join(", ")}.` : "Not currently required by any modeled project.");
+  }
+  if (node.node_type === "project") {
+    const requires = outgoing.filter(e => e.dependency_type === "requires").map(e => nodeById(e.target_id)).filter(Boolean);
+    const customers = incoming.filter(e => e.dependency_type === "depends_on").map(e => nodeById(e.source_id)).filter(Boolean);
+    return `Requires: ${requires.map(n => n.name).join(", ") || "none modeled"}. `
+      + `Serves: ${customers.map(n => n.name).join(", ") || "no modeled customer"}.`;
+  }
+  if (node.node_type === "customer") {
+    const projects = outgoing.filter(e => e.dependency_type === "depends_on").map(e => nodeById(e.target_id)).filter(Boolean);
+    return `Depends on: ${projects.map(n => n.name).join(", ") || "no modeled project"}.`;
+  }
+  return null;
+}
+
+function buildTrendChartSVG(trend, label) {
+  const w = 280, h = 100, padX = 26, padY = 20;
+  const values = trend.map(t => t.value);
+  const min = Math.min(...values), max = Math.max(...values);
+  const range = (max - min) || Math.max(1, max * 0.1) || 1;
+  const stepX = trend.length > 1 ? (w - padX * 2) / (trend.length - 1) : 0;
+  const points = trend.map((t, i) => ({
+    x: padX + i * stepX,
+    y: h - padY - ((t.value - min) / range) * (h - padY * 2),
+    ...t,
+  }));
+  const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const dots = points.map(p => `
+    <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#5b8cff"></circle>
+    <text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" text-anchor="middle" font-size="9" fill="#e6e9f2">${p.value}</text>
+    <text x="${p.x.toFixed(1)}" y="${h - 4}" text-anchor="middle" font-size="8" fill="#8b93b0">${p.date}</text>
+  `).join("");
+  return `<div style="margin:12px 0;">
+    <div style="font-size:11px; color:var(--muted); margin-bottom:4px;">${label || "Trend"}</div>
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px; overflow:visible;">
+      <path d="${pathD}" fill="none" stroke="#5b8cff" stroke-width="2"></path>
+      ${dots}
+    </svg>
+  </div>`;
+}
+
+function renderNodeDetails(node) {
+  const meta = node.metadata || {};
+  const risk = riskById[node.id] || {};
+  const container = document.getElementById("node-details");
+  const typeColor = COLORS[node.node_type] || "#888";
+
+  let html = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+    <span class="type-badge" style="background:${typeColor}">${node.node_type.replace(/_/g, " ")}</span>
+    ${meta.risk_level ? `<span class="badge risk-${meta.risk_level}">${meta.risk_level} risk</span>` : ""}
+  </div>
+  <h2 style="margin:10px 0 2px; color:var(--text); font-size:16px; text-transform:none; letter-spacing:0;">${node.name}</h2>`;
+
+  if (meta.origin_country) {
+    html += `<p class="detail-row"><strong>Where it's from:</strong> ${meta.origin_country}</p>`;
+  }
+  if (meta.production_share) {
+    html += `<p class="detail-row">${meta.production_share}</p>`;
+  }
+
+  // 'description' = a human-written blurb on what this node actually is
+  // (projects/materials/customers); 'explanation' = why it's risky
+  // (suppliers). Show whichever is curated, plus the graph-derived summary
+  // (what it requires / who it serves) so every node type gets real detail.
+  if (meta.description) {
+    html += `<div class="detail-explanation">${meta.description}</div>`;
+  }
+  if (meta.explanation) {
+    html += `<div class="detail-explanation">${meta.explanation}</div>`;
+  }
+  const structuralSummary = describeNode(node);
+  if (structuralSummary) {
+    html += `<p class="detail-row">${structuralSummary}</p>`;
+  }
+
+  html += `<p class="detail-row"><strong>Criticality score:</strong> ${(risk.criticality_score || 0).toFixed(2)} &middot; <strong>Direct dependents:</strong> ${risk.direct_dependents || 0}</p>`;
+
+  const weighted = weightedRiskById[node.id];
+  if (weighted && meta.risk_level) {
+    html += `<p class="weighted-risk-line"><strong>Weighted risk score:</strong> ${weighted.weighted_score.toFixed(2)} <span style="color:var(--muted);">(criticality &times; ${weighted.likelihood.toFixed(2)} likelihood from ${meta.risk_level} risk)</span></p>`;
+  }
+
+  const mitigation = mitigationById[node.id];
+  if (mitigation) {
+    html += `<div id="mitigation-block"><h4>Suggested mitigation</h4>`;
+    if (mitigation.diversification_candidates.length) {
+      const candidateNames = mitigation.diversification_candidates
+        .map(id => (nodeById(id) || {}).name || id)
+        .join(", ");
+      html += `<p style="margin:4px 0;">Diversify to: <strong>${candidateNames}</strong></p>
+        <p style="margin:4px 0; color:var(--muted);">Bottleneck capacity today: ${mitigation.bottleneck_capacity.toFixed(2)}. Redirecting the largest dependent would drop criticality from ${mitigation.criticality_score.toFixed(2)} to ${mitigation.projected_criticality_score.toFixed(2)} (&minus;${mitigation.projected_reduction.toFixed(2)}).</p>`;
+    } else {
+      html += `<p style="margin:4px 0; color:var(--muted);">No alternate ${node.node_type.replace(/_/g, " ")} modeled in this graph to diversify to.</p>`;
+    }
+    html += `</div>`;
+  }
+
+  if (meta.trend && meta.trend.length) {
+    html += buildTrendChartSVG(meta.trend, meta.trend_label);
+  }
+
+  if (meta.news_query) {
+    html += `<div id="news-section"><h4>Latest &amp; trending</h4><p style="font-size:12px; color:var(--muted);">Loading live news…</p></div>`;
+  } else if (meta.latest_news && meta.latest_news.length) {
+    html += staticNewsHtml(meta.latest_news);
+  }
+
+  html += `<div style="margin-top:16px; display:flex; gap:8px; flex-wrap:wrap;">
+    <button id="simulate-from-details">Simulate failure from here</button>
+    <button class="secondary" id="close-details">Close</button>
+  </div>`;
+
+  container.innerHTML = html;
+  container.style.display = "block";
+  document.getElementById("default-info").style.display = "none";
+
+  document.getElementById("simulate-from-details").addEventListener("click", () => simulateFailure([node.id]));
+  document.getElementById("close-details").addEventListener("click", () => selectNode(null));
+
+  if (meta.news_query) {
+    loadLiveNews(node);
+  }
+}
+
+function staticNewsHtml(items) {
+  return `<h4>Latest &amp; trending <span style="color:var(--muted); font-weight:400; text-transform:none;">(cached research)</span></h4><ul class="news-list">`
+    + items.map(item => `<li><span class="news-date">${item.date}</span>${item.text}</li>`).join("")
+    + `</ul>`;
+}
+
+function liveNewsHtml(articles) {
+  return `<h4>Latest &amp; trending <span style="color:var(--ok); font-weight:400; text-transform:none;">(live)</span></h4><ul class="news-list">`
+    + articles.map(a => {
+        const date = a.published_at ? a.published_at.slice(0, 10) : "";
+        const source = a.source ? ` <span style="color:var(--muted);">— ${a.source}</span>` : "";
+        return `<li><span class="news-date">${date}</span><a href="${a.url}" target="_blank" rel="noopener" style="color:var(--text);">${a.title}</a>${source}</li>`;
+      }).join("")
+    + `</ul>`;
+}
+
+async function loadLiveNews(node) {
+  try {
+    const data = await api("/news?q=" + encodeURIComponent(node.metadata.news_query));
+    if (selectedNodeId !== node.id) return; // user moved on before this resolved
+    if (!data.articles || !data.articles.length) throw new Error("no live articles found");
+    document.getElementById("news-section").innerHTML = liveNewsHtml(data.articles);
+  } catch (err) {
+    if (selectedNodeId !== node.id) return;
+    const section = document.getElementById("news-section");
+    if (!section) return;
+    const meta = node.metadata || {};
+    section.innerHTML = meta.latest_news && meta.latest_news.length
+      ? staticNewsHtml(meta.latest_news)
+      : `<h4>Latest &amp; trending</h4><p style="font-size:12px; color:var(--muted);">Live news unavailable right now (${err.message}).</p>`;
+  }
+}
+
+function selectNode(nodeId) {
+  selectedNodeId = nodeId;
+  currentFailure = null;
+  document.getElementById("impact-panel").style.display = "none";
+
+  if (nodeId === null) {
+    document.getElementById("node-details").style.display = "none";
+    document.getElementById("default-info").style.display = "block";
+    render(null);
+    setStatus(`${nodes.length} nodes / ${edges.length} edges — click a node, or use a scenario shortcut above`);
+    return;
+  }
+
+  const node = nodeById(nodeId);
+  if (!node) return;
+  renderNodeDetails(node);
+  render({ mode: "select", nodeId });
+  setStatus("viewing details for " + node.name);
+}
+
+function render(state) {
   const svg = document.getElementById("canvas");
   svg.innerHTML = "";
   const ns = "http://www.w3.org/2000/svg";
@@ -250,28 +586,48 @@ function render(highlight) {
     <path d="M0,0L10,5L0,10z" fill="#3a4670"/></marker>`;
   svg.appendChild(defs);
 
+  const viewport = document.createElementNS(ns, "g");
+  viewport.setAttribute("id", "viewport-group");
+  svg.appendChild(viewport);
+
   TIER_RADIUS.forEach((r, i) => {
     const ring = document.createElementNS(ns, "circle");
     ring.setAttribute("cx", 450); ring.setAttribute("cy", 450); ring.setAttribute("r", r);
     ring.setAttribute("class", "ring-guide");
-    svg.appendChild(ring);
+    viewport.appendChild(ring);
     const label = document.createElementNS(ns, "text");
     label.setAttribute("x", 450); label.setAttribute("y", 450 - r - 6);
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("class", "tier-label");
     label.textContent = TIER_LABELS[i] || "";
-    svg.appendChild(label);
+    viewport.appendChild(label);
   });
 
-  const impactedSet = highlight ? new Set(highlight.impacted.map(i => i.node_id)) : null;
-  const failedId = highlight ? highlight.failed_node_id : null;
-  const isDimmed = (id) => highlight && id !== failedId && !impactedSet.has(id);
+  const isFailureMode = state && state.mode === "failure";
+  const isSelectMode = state && state.mode === "select";
+
+  const impactedSet = isFailureMode ? new Set(state.impacted.map(i => i.node_id)) : null;
+  const failedIds = isFailureMode ? new Set(state.failed_node_ids) : null;
+  const selectSet = isSelectMode ? neighborsOf(state.nodeId).ids : null;
+
+  const isDimmed = (id) => {
+    if (isFailureMode) return !failedIds.has(id) && !impactedSet.has(id);
+    if (isSelectMode) return !selectSet.has(id);
+    return false;
+  };
+  const isEdgeActive = (edge) => {
+    if (isFailureMode) {
+      return (impactedSet.has(edge.source_id) || failedIds.has(edge.source_id))
+        && (impactedSet.has(edge.target_id) || failedIds.has(edge.target_id));
+    }
+    if (isSelectMode) return selectSet.has(edge.source_id) && selectSet.has(edge.target_id);
+    return false;
+  };
 
   edges.forEach(edge => {
     const a = layout[edge.source_id], b = layout[edge.target_id];
     if (!a || !b) return;
-    const isImpacted = impactedSet && (impactedSet.has(edge.source_id) || edge.source_id === failedId)
-      && (impactedSet.has(edge.target_id) || edge.target_id === failedId);
+    const active = isEdgeActive(edge);
     const line = document.createElementNS(ns, "line");
     const ra = radiusFor(edge.source_id), rb = radiusFor(edge.target_id);
     const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
@@ -280,8 +636,11 @@ function render(highlight) {
     line.setAttribute("x2", b.x - (dx / dist) * (rb + 6));
     line.setAttribute("y2", b.y - (dy / dist) * (rb + 6));
     line.setAttribute("marker-end", "url(#arrow)");
-    line.setAttribute("class", "edge-line" + (highlight ? (isImpacted ? " impacted" : " dimmed") : ""));
-    svg.appendChild(line);
+    let cls = "edge-line";
+    if (isFailureMode) cls += active ? " impacted" : " dimmed";
+    else if (isSelectMode) cls += active ? " active" : " dimmed";
+    line.setAttribute("class", cls);
+    viewport.appendChild(line);
   });
 
   nodes.forEach(node => {
@@ -310,13 +669,16 @@ function render(highlight) {
     circle.setAttribute("r", r);
     circle.setAttribute("fill", COLORS[node.node_type] || "#888");
     let cls = "node-circle";
-    if (highlight) {
-      if (node.id === failedId) cls += " failed";
+    if (isFailureMode) {
+      if (failedIds.has(node.id)) cls += " failed";
       else if (impactedSet.has(node.id)) cls += " impacted";
       else cls += " dimmed";
+    } else if (isSelectMode) {
+      if (node.id === state.nodeId) cls += " selected";
+      else if (dimmed) cls += " dimmed";
     }
     circle.setAttribute("class", cls);
-    circle.addEventListener("click", () => simulateFailure(node.id));
+    circle.addEventListener("click", () => selectNode(node.id));
     const title = document.createElementNS(ns, "title");
     const meta = node.metadata || {};
     let tip = `${node.name} (${node.node_type})\ncriticality: ${((riskById[node.id]||{}).criticality_score||0).toFixed(2)}`;
@@ -326,60 +688,143 @@ function render(highlight) {
     circle.appendChild(title);
     g.appendChild(circle);
 
-    const label = document.createElementNS(ns, "text");
-    label.setAttribute("x", pos.x);
-    label.setAttribute("y", pos.y + r + 12);
-    label.setAttribute("text-anchor", "middle");
-    label.setAttribute("class", "node-label");
-    label.textContent = node.name.length > 20 ? node.name.slice(0, 19) + "…" : node.name;
-    g.appendChild(label);
+    // Default view: only the (few) supplier nodes get always-on labels, to
+    // avoid 31 overlapping labels at once. Once something is selected or a
+    // failure is simulated, only the small relevant subset gets a label.
+    const showLabel = state ? !dimmed : tierFor(node.node_type) === 0;
+    if (showLabel) {
+      const label = document.createElementNS(ns, "text");
+      label.setAttribute("x", pos.x);
+      label.setAttribute("y", pos.y + r + 12);
+      label.setAttribute("text-anchor", "middle");
+      label.setAttribute("class", "node-label");
+      label.textContent = node.name.length > 20 ? node.name.slice(0, 19) + "…" : node.name;
+      g.appendChild(label);
+    }
 
-    svg.appendChild(g);
+    viewport.appendChild(g);
   });
+
+  applyViewTransform();
 }
 
-async function simulateFailure(nodeId) {
-  setStatus("simulating failure of " + nodeId + "…");
-  const result = await api("/simulation/cascading-failure", {
-    method: "POST",
-    body: JSON.stringify({ failed_node_id: nodeId }),
-  });
-  render(result);
+async function simulateFailure(nodeIds) {
+  const isCompound = nodeIds.length > 1;
+  setStatus(`simulating failure of ${nodeIds.length} node(s)…`);
+
+  const callApi = () => isCompound
+    ? api("/simulation/compound-failure", {
+        method: "POST",
+        body: JSON.stringify({ failed_node_ids: nodeIds }),
+      })
+    : api("/simulation/cascading-failure", {
+        method: "POST",
+        body: JSON.stringify({ failed_node_id: nodeIds[0] }),
+      });
+
+  let result;
+  try {
+    result = await callApi();
+  } catch (err) {
+    // Most likely cause: the demo session token expired (page left open a
+    // while) -- silently re-authenticate once and retry before giving up,
+    // instead of hanging on "simulating..." forever.
+    try {
+      await loginAsDemoViewer();
+      result = await callApi();
+    } catch (retryErr) {
+      setStatus(`Couldn't simulate failure (${retryErr.message}) — click Reset and try again.`);
+      return;
+    }
+  }
+
+  const failedIds = isCompound ? result.failed_node_ids : [result.failed_node_id];
+  currentFailure = { mode: "failure", failed_node_ids: failedIds, impacted: result.impacted };
+  render(currentFailure);
+
   const panel = document.getElementById("impact-panel");
   panel.style.display = "block";
-  const originNode = nodes.find(n => n.id === nodeId);
+  const originNames = failedIds.map(id => (nodeById(id) || {}).name || id).join(" + ");
   document.getElementById("impact-summary").textContent =
-    `Failing "${(originNode && originNode.name) || nodeId}" impacts ${result.total_impacted} other node(s).`;
+    `Failing "${originNames}" impacts ${result.total_impacted} other node(s).`;
   const list = document.getElementById("impact-list");
   list.innerHTML = "";
   result.impacted
     .slice()
     .sort((a, b) => a.depth - b.depth)
     .forEach(impact => {
-      const node = nodes.find(n => n.id === impact.node_id);
+      const node = nodeById(impact.node_id);
       const li = document.createElement("li");
       li.innerHTML = `${(node && node.name) || impact.node_id} <span class="depth">— ${impact.depth} hop(s) away</span>`;
       list.appendChild(li);
     });
-  setStatus("showing blast radius for " + ((originNode && originNode.name) || nodeId));
+  setStatus("showing blast radius for " + originNames);
 }
 
 function reset() {
-  render(null);
-  document.getElementById("impact-panel").style.display = "none";
-  setStatus(`${nodes.length} nodes / ${edges.length} edges — click a node, or use a scenario shortcut above`);
+  resetView();
+  toggledScenarios.clear();
+  document.querySelectorAll("button.scenario").forEach(btn => btn.classList.remove("active"));
+  const combinedBtn = document.getElementById("scenario-combined");
+  if (combinedBtn) combinedBtn.disabled = true;
+  selectNode(null);
+}
+
+function setupScenarioToggles() {
+  const buttons = [
+    document.getElementById("scenario-rare-earth"),
+    document.getElementById("scenario-copper"),
+    document.getElementById("scenario-crgo"),
+  ];
+  const combinedBtn = document.getElementById("scenario-combined");
+
+  buttons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const nodeId = btn.dataset.node;
+      if (toggledScenarios.has(nodeId)) {
+        toggledScenarios.delete(nodeId);
+        btn.classList.remove("active");
+      } else {
+        toggledScenarios.add(nodeId);
+        btn.classList.add("active");
+      }
+      combinedBtn.disabled = toggledScenarios.size < 2;
+
+      if (toggledScenarios.size === 0) {
+        selectNode(null);
+      } else if (toggledScenarios.size === 1) {
+        const onlyId = [...toggledScenarios][0];
+        selectedNodeId = onlyId;
+        renderNodeDetails(nodeById(onlyId));
+        simulateFailure([onlyId]);
+      }
+    });
+  });
+
+  combinedBtn.addEventListener("click", () => {
+    if (toggledScenarios.size < 2) return;
+    selectedNodeId = null;
+    document.getElementById("node-details").style.display = "none";
+    document.getElementById("default-info").style.display = "none";
+    simulateFailure([...toggledScenarios]);
+  });
 }
 
 async function main() {
   document.getElementById("reset-btn").addEventListener("click", reset);
-  document.getElementById("scenario-rare-earth").addEventListener("click", () => simulateFailure("supplier-china-rare-earth"));
-  document.getElementById("scenario-copper").addEventListener("click", () => simulateFailure("supplier-copper-imports"));
+  setupPanAndZoom();
+  setupSidebarResize();
+  setupScenarioToggles();
   try {
     await loginAsDemoViewer();
     nodes = await api("/graph/nodes");
     edges = await api("/graph/edges");
     const risk = await api("/analysis/risk");
     risk.scores.forEach(s => { riskById[s.node_id] = s; });
+    const weightedRisk = await api("/analysis/risk/weighted");
+    weightedRisk.scores.forEach(s => { weightedRiskById[s.node_id] = s; });
+    const mitigations = await api("/recommendation/mitigations");
+    mitigations.recommendations.forEach(r => { mitigationById[r.node_id] = r; });
 
     document.getElementById("loading-state").remove();
     if (nodes.length === 0) {

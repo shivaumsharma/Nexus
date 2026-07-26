@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expires_minutes: int = 30
 
+    # Server-side only -- never sent to the browser. NewsAPI's free tier also
+    # blocks direct browser requests (no CORS headers), so this must be
+    # proxied through our own backend regardless.
+    news_api_key: str | None = None
+
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")

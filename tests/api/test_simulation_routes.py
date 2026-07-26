@@ -46,3 +46,33 @@ async def test_cascading_failure_unknown_node_returns_404(client: AsyncClient) -
     )
 
     assert response.status_code == 404
+
+
+async def test_compound_failure_combines_multiple_failed_nodes(client: AsyncClient) -> None:
+    token = await register_and_login(client, "compound-sim-admin")
+    await _seed_chain_graph(client, token)
+
+    response = await client.post(
+        "/simulation/compound-failure",
+        json={"failed_node_ids": ["b", "c"]},
+        headers=auth_headers(token),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body["failed_node_ids"]) == {"b", "c"}
+    assert body["total_impacted"] == 1
+    assert body["impacted"][0]["node_id"] == "a"
+    assert body["impacted"][0]["depth"] == 1
+
+
+async def test_compound_failure_unknown_node_returns_404(client: AsyncClient) -> None:
+    token = await register_and_login(client, "compound-sim-admin-2")
+
+    response = await client.post(
+        "/simulation/compound-failure",
+        json={"failed_node_ids": ["unknown"]},
+        headers=auth_headers(token),
+    )
+
+    assert response.status_code == 404

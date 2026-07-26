@@ -17,9 +17,16 @@ from fastapi.responses import HTMLResponse
 
 router = APIRouter(tags=["demo"])
 
-_DEMO_HTML_PATH = Path(__file__).resolve().parent.parent / "static" / "demo.html"
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+_DEMO_HTML_PATH = _STATIC_DIR / "demo.html"
+_REPORT_HTML_PATH = _STATIC_DIR / "report.html"
 
 
 @router.get("/demo", response_class=HTMLResponse, include_in_schema=False)
 async def demo_page() -> str:
     return _DEMO_HTML_PATH.read_text(encoding="utf-8")
+
+
+@router.get("/demo/report", response_class=HTMLResponse, include_in_schema=False)
+async def demo_report_page() -> str:
+    return _REPORT_HTML_PATH.read_text(encoding="utf-8")

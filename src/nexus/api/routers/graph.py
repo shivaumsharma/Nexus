@@ -9,9 +9,11 @@ from nexus.api.schemas.graph import (
     CycleResponse,
     EdgeCreateRequest,
     EdgeResponse,
+    MaxFlowResponse,
     NodeCreateRequest,
     NodeResponse,
     TraversalResponse,
+    WeightedPathResponse,
 )
 from nexus.core.rbac import Role
 from nexus.db.session import get_db
@@ -151,6 +153,40 @@ async def shortest_path(
             detail=f"No path from '{start_id}' to '{target_id}'.",
         )
     return TraversalResponse(node_ids=path)
+
+
+@router.get(
+    "/traverse/shortest-path-weighted",
+    response_model=WeightedPathResponse,
+    dependencies=[Depends(require_role(Role.VIEWER))],
+)
+async def shortest_path_weighted(
+    start_id: str, target_id: str, session: AsyncSession = Depends(get_db)
+) -> WeightedPathResponse:
+    result = await graph_service.run_weighted_shortest_path(session, start_id, target_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No path from '{start_id}' to '{target_id}'.",
+        )
+    return WeightedPathResponse(node_ids=result.node_ids, total_cost=result.total_cost)
+
+
+@router.get(
+    "/max-flow",
+    response_model=MaxFlowResponse,
+    dependencies=[Depends(require_role(Role.VIEWER))],
+)
+async def max_flow(
+    source_id: str, sink_id: str, session: AsyncSession = Depends(get_db)
+) -> MaxFlowResponse:
+    result = await graph_service.run_max_flow(session, source_id, sink_id)
+    return MaxFlowResponse(
+        source_id=source_id,
+        sink_id=sink_id,
+        max_flow=result.max_flow,
+        min_cut_edges=[EdgeResponse.from_domain(e) for e in result.min_cut_edges],
+    )
 
 
 @router.get(

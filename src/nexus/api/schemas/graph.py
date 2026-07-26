@@ -60,3 +60,15 @@ class ComponentsResponse(BaseModel):
 class CycleResponse(BaseModel):
     has_cycle: bool
     cycle: list[str] | None = None
+
+
+class WeightedPathResponse(BaseModel):
+    node_ids: list[str]
+    total_cost: float
+
+
+class MaxFlowResponse(BaseModel):
+    source_id: str
+    sink_id: str
+    max_flow: float
+    min_cut_edges: list[EdgeResponse]
