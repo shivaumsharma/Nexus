@@ -28,6 +28,7 @@ Run against a live Nexus API:
 from __future__ import annotations
 
 import argparse
+import os
 
 import httpx
 
@@ -484,13 +485,13 @@ CUSTOMERS = [
 ]
 
 
-def seed(base_url: str) -> None:
+def seed(base_url: str, admin_username: str, admin_password: str) -> None:
     with httpx.Client(base_url=base_url, timeout=15) as client:
         client.post(
-            "/auth/register", json={"username": "seed-admin", "password": "seed-password-123"}
+            "/auth/register", json={"username": admin_username, "password": admin_password}
         )
         token = client.post(
-            "/auth/login", data={"username": "seed-admin", "password": "seed-password-123"}
+            "/auth/login", data={"username": admin_username, "password": admin_password}
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
@@ -545,5 +546,23 @@ def seed(base_url: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument(
+        "--admin-username",
+        default=os.environ.get("SEED_ADMIN_USERNAME", "seed-admin"),
+        help="Username to bootstrap as ADMIN (first user ever registered gets that role). "
+        "Defaults to $SEED_ADMIN_USERNAME or 'seed-admin'.",
+    )
+    parser.add_argument(
+        "--admin-password",
+        default=os.environ.get("SEED_ADMIN_PASSWORD"),
+        help="Password for the bootstrapped admin account. Required -- set via this flag or "
+        "$SEED_ADMIN_PASSWORD. No default: never bake a real admin password into source.",
+    )
     args = parser.parse_args()
-    seed(args.base_url)
+    if not args.admin_password:
+        parser.error(
+            "--admin-password is required (or set $SEED_ADMIN_PASSWORD). "
+            "This account is bootstrapped as full ADMIN -- pick a real password, "
+            "especially if --base-url points anywhere but localhost."
+        )
+    seed(args.base_url, args.admin_username, args.admin_password)

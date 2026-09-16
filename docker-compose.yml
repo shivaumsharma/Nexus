@@ -19,7 +19,7 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+asyncpg://nexus:nexus@db:5432/nexus
-      JWT_SECRET_KEY: change-me-in-production
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY (e.g. in a .env file next to docker-compose.yml) before starting -- see .env.example}
     ports:
       - "8000:8000"
     depends_on:
