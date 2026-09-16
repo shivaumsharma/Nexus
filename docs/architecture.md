@@ -24,11 +24,13 @@ Nexus is organized as four layers, with dependencies pointing only inward (inter
                                     │ depends on
                      ┌──────────────▼───────────────┐
                      │   domain (framework-free)     │
-                     │  graph/        Node, Edge, Graph
-                     │  algorithms/   BFS, DFS, cycle detection,
-                     │                topological sort, components
-                     │  analysis/     risk/criticality scoring
-                     │  simulation/   cascading failure
+                     │  graph/          Node, Edge, Graph
+                     │  algorithms/     BFS, DFS, cycle detection,
+                     │                  topological sort, components,
+                     │                  Dijkstra, max-flow/min-cut
+                     │  analysis/       risk/criticality scoring
+                     │  simulation/     cascading failure (single + compound)
+                     │  recommendation/ mitigation recommendations
                      └────────────────────────────────┘
 ```
 
@@ -36,9 +38,9 @@ Nexus is organized as four layers, with dependencies pointing only inward (inter
 
 ## Why this split
 
-- **Domain layer never touches persistence.** `nexus.graph.Graph` and everything in `nexus.algorithms` / `nexus.analysis` / `nexus.simulation` operate purely on in-memory dataclasses. This is what makes the "graph engine built from scratch" claim honest, and it's why `tests/graph`, `tests/algorithms`, `tests/analysis`, and `tests/simulation` need no database, no event loop, and run in well under a second.
+- **Domain layer never touches persistence.** `nexus.graph.Graph` and everything in `nexus.algorithms` / `nexus.analysis` / `nexus.simulation` / `nexus.recommendation` operate purely on in-memory dataclasses. This is what makes the "graph engine built from scratch" claim honest, and it's why `tests/graph`, `tests/algorithms`, `tests/analysis`, `tests/simulation`, and `tests/recommendation` need no database, no event loop, and run in well under a second.
 - **Repositories are the only thing that knows both worlds.** `repositories/graph_repository.py` is the single place that translates `NodeORM`/`EdgeORM` rows into `Node`/`Edge`/`Graph` objects (`load_graph`) and back (`create_node`, `create_edge`, ...). Everything above it works with domain objects; everything below it works with ORM rows.
-- **Services are the use-case boundary.** Each API endpoint corresponds to one service function (e.g. `graph_service.run_bfs`, `simulation_service.run_cascading_failure`, `analysis_service.run_risk_ranking`). A service loads the graph via the repository, runs pure domain logic over it, and returns domain objects -- it never builds an HTTP response itself.
+- **Services are the use-case boundary.** Each API endpoint corresponds to one service function (e.g. `graph_service.run_bfs`, `simulation_service.run_cascading_failure`, `analysis_service.run_risk_ranking`, `recommendation_service.run_mitigation_recommendations`). A service loads the graph via the repository, runs pure domain logic over it, and returns domain objects -- it never builds an HTTP response itself.
 - **Routers only do HTTP concerns.** Request validation (Pydantic schemas), auth/RBAC enforcement (`Depends(require_role(...))`), and mapping domain exceptions to status codes (registered once in `api/main.py`, not scattered per-route) are the router's job.
 
 ## Request flow example: cascading failure simulation

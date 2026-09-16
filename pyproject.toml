@@ -1,7 +1,7 @@
 [project]
 name = "nexus"
 version = "0.1.0"
-description = "Enterprise dependency graph engine: custom graph algorithms, FastAPI + PostgreSQL backend, cascading-failure simulation, and risk analysis."
+description = "Enterprise dependency graph engine: custom graph algorithms, FastAPI + PostgreSQL backend, cascading-failure simulation, risk analysis, and mitigation recommendations."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

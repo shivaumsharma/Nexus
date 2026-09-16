@@ -1,10 +1,11 @@
 # Nexus
 
-Nexus models an organization's applications, services, databases, cloud resources, and vendors as a directed weighted graph, and answers three questions over it:
+Nexus models an organization's applications, services, databases, cloud resources, and vendors (and, via the BHEL demo, physical supply chains: suppliers, raw materials, projects, customers) as a directed weighted graph, and answers four questions over it:
 
-- **Graph queries** -- traversal, shortest path, cycle detection, topological order, connected components.
-- **Cascading-failure simulation** -- if this node goes down, what else breaks, and in what order?
-- **Risk analysis** -- which nodes are single points of failure, ranked by blast radius?
+- **Graph queries** -- traversal, unweighted/weighted shortest path, max-flow/min-cut, cycle detection, topological order, connected components.
+- **Cascading-failure simulation** -- if this node (or several at once) goes down, what else breaks, and in what order?
+- **Risk analysis** -- which nodes are single points of failure, ranked by blast radius, optionally weighted by a real-world likelihood-of-disruption signal?
+- **Mitigation recommendations** -- for each single point of failure, what's a concrete fix, and how much would it actually reduce risk?
 
 The graph engine (`nexus.graph`, `nexus.algorithms`) is implemented from scratch on top of Python's standard library -- no graph libraries. It's exposed over a FastAPI + PostgreSQL backend with JWT auth and role-based access control. See [docs/architecture.md](docs/architecture.md) for the layering and [docs/graph-model.md](docs/graph-model.md) for the data model and algorithm complexity table.
 
@@ -15,7 +16,7 @@ python -m venv .venv
 source .venv/Scripts/activate   # or .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
 
-pytest                          # domain + API test suite (99+ tests, all local)
+pytest                          # domain + API test suite (141 tests, all local)
 
 uvicorn nexus.api.main:app --reload
 # -> http://127.0.0.1:8000/docs
@@ -26,11 +27,14 @@ With no `DATABASE_URL` set, the app defaults to a local SQLite file (`dev.db`) a
 ## Quickstart (PostgreSQL via Docker)
 
 ```bash
+cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # paste the output as JWT_SECRET_KEY in .env
+
 docker compose up --build
 # -> http://localhost:8000/docs
 ```
 
-This runs Postgres + the API together, applying Alembic migrations (`alembic upgrade head`) before starting `uvicorn`.
+`docker-compose.yml` has no insecure default for `JWT_SECRET_KEY` -- it reads it from a `.env` file next to it and refuses to start without one, so that step isn't optional. This runs Postgres + the API together, applying Alembic migrations (`alembic upgrade head`) before starting `uvicorn`.
 
 ## Auth & RBAC
 
@@ -49,9 +53,11 @@ curl -X POST localhost:8000/auth/login -d 'username=alice&password=hunter22'
 | Router | Endpoints |
 | --- | --- |
 | `/auth` | register, login (JWT), `/me`, promote a user's role (admin) |
-| `/graph` | node/edge CRUD, neighbors, BFS/DFS, shortest path, topological sort, cycle check, weak/strong connected components |
-| `/simulation` | `POST /simulation/cascading-failure` |
-| `/analysis` | `GET /analysis/risk`, `GET /analysis/spof` |
+| `/graph` | node/edge CRUD, neighbors, BFS/DFS, shortest path (unweighted + Dijkstra-weighted), max-flow/min-cut, topological sort, cycle check, weak/strong connected components |
+| `/simulation` | `POST /simulation/cascading-failure`, `POST /simulation/compound-failure` (multiple simultaneous failures) |
+| `/analysis` | `GET /analysis/risk`, `GET /analysis/spof`, `GET /analysis/risk/weighted` |
+| `/recommendation` | `GET /recommendation/mitigations` -- diversification candidates + projected risk reduction per single point of failure |
+| `/news` | `GET /news` -- proxies NewsAPI for the BHEL demo's live "latest & trending" panel |
 
 ## Synthetic dataset
 
@@ -87,4 +93,8 @@ alembic revision --autogenerate -m "description"  # generate a new one after cha
 
 ## Project layout
 
-See [docs/architecture.md](docs/architecture.md) for the full picture; in short: `nexus.graph` / `nexus.algorithms` / `nexus.analysis` / `nexus.simulation` are the framework-free domain layer, `nexus.models` / `nexus.db` / `nexus.repositories` are infrastructure, `nexus.services` is the application layer, and `nexus.api` is the FastAPI interface layer.
+See [docs/architecture.md](docs/architecture.md) for the full picture; in short: `nexus.graph` / `nexus.algorithms` / `nexus.analysis` / `nexus.simulation` / `nexus.recommendation` are the framework-free domain layer, `nexus.models` / `nexus.db` / `nexus.repositories` are infrastructure, `nexus.services` is the application layer, and `nexus.api` is the FastAPI interface layer.
+
+## License
+
+[MIT](LICENSE)
