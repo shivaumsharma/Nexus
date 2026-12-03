@@ -82,6 +82,27 @@ python benchmarks/run_benchmarks.py --quick   # fast sanity check
 
 Writes a Markdown report to `benchmarks/results.md`.
 
+### Why `add_edge` only checks the source node's own edges
+
+`Graph.add_edge` rejects duplicate edges by scanning only the source node's outgoing edges, which is O(out-degree). Scanning every edge in the graph instead would be O(E) per insertion, so O(E²) to build a graph. `benchmarks/bench_add_edge.py` measures the difference on generated graphs (same seed for both variants):
+
+```bash
+python benchmarks/bench_add_edge.py            # up to 5,000 nodes / 25,000 edges (about 15 s)
+python benchmarks/bench_add_edge.py --full     # also 10,000 nodes / 50,000 edges (the baseline takes about 40 s)
+```
+
+| Nodes | Edges | Full-scan baseline (s) | Current `add_edge` (s) | Ratio |
+| --- | --- | --- | --- | --- |
+| 500 | 2,500 | 0.088 | 0.0034 | 26x |
+| 1,000 | 5,000 | 0.350 | 0.0073 | 48x |
+| 2,500 | 12,500 | 2.225 | 0.0180 | 123x |
+| 5,000 | 25,000 | 9.379 | 0.0403 | 233x |
+| 10,000 | 50,000 | 40.759 | 0.0937 | 435x |
+
+Python 3.13.7 on Windows (AMD64); single run of the baseline, best of three for the current code. Treat the ratio as indicative: it grows with graph size, as an O(E²) versus O(E) comparison should, and it will differ on other machines.
+
+**What this does and does not show.** The baseline is a reconstruction written for this benchmark (a `Graph` subclass whose duplicate check scans every edge), not a copy of any earlier version of the code and not a third-party graph library. It isolates one change, the duplicate check; everything else is identical. It does not support any claim about other parts of the engine.
+
 ## Database migrations
 
 ```bash
