@@ -16,8 +16,8 @@ IMPORTANT, read before quoting a number from this file:
   * It is NOT a comparison against any third-party graph library.
 
 Usage:
-    python benchmarks/bench_add_edge.py                 # ladder up to 5,000 nodes / 25,000 edges
-    python benchmarks/bench_add_edge.py --full          # also 10,000 nodes / 50,000 edges (slow baseline)
+    python benchmarks/bench_add_edge.py                 # up to 5,000 nodes / 25,000 edges
+    python benchmarks/bench_add_edge.py --full          # also 10,000 nodes / 50,000 edges
     python benchmarks/bench_add_edge.py --markdown out.md
 """
 
@@ -35,15 +35,15 @@ for _p in (_REPO_ROOT, _REPO_ROOT / "src"):  # src/ so it also runs without `pip
         sys.path.insert(0, str(_p))
 
 from benchmarks._common import format_markdown_table
-from nexus.graph.graph import Graph
 from nexus.graph.edge import Edge
+from nexus.graph.graph import Graph
 from nexus.graph.node import Node
 from nexus.graph.validators import validate_edge_endpoints_exist, validate_no_duplicate_edge
 from nexus.utils.dataset_generator import generate_specs
 
 
 class ScanAllEdgesGraph(Graph):
-    """Reconstructed baseline: duplicate check scans every edge in the graph (O(E) per insertion)."""
+    """Reconstructed baseline: duplicate check scans every edge (O(E) per insertion)."""
 
     def add_edge(self, edge: Edge) -> None:
         validate_edge_endpoints_exist(edge, self._nodes)
@@ -58,35 +58,52 @@ def _build(graph_cls: type[Graph], node_specs, edge_specs) -> int:
     for n in node_specs:
         g.add_node(Node(id=n.id, name=n.name, node_type=n.node_type))
     for e in edge_specs:
-        g.add_edge(Edge(source_id=e.source_id, target_id=e.target_id, dependency_type=e.dependency_type, weight=e.weight))
+        g.add_edge(
+            Edge(
+                source_id=e.source_id,
+                target_id=e.target_id,
+                dependency_type=e.dependency_type,
+                weight=e.weight,
+            )
+        )
     return len(g._edges)
 
 
-def _time(fn) -> float:
+def _time_build(graph_cls: type[Graph], node_specs, edge_specs) -> tuple[float, int]:
     start = time.perf_counter()
-    fn()
-    return time.perf_counter() - start
+    count = _build(graph_cls, node_specs, edge_specs)
+    return time.perf_counter() - start, count
 
 
 def run(sizes: list[tuple[int, int]]) -> list[list[str]]:
     rows: list[list[str]] = []
     for nodes, edges in sizes:
         node_specs, edge_specs = generate_specs(nodes, edges, seed=0)
-        # Same generated graph for both variants; best of 3 for the fast one, single run for the slow one
-        # (the slow variant is deterministic CPU work, and repeating it just burns minutes).
-        counts: dict[str, int] = {}
-        fast = min(_time(lambda: counts.__setitem__("fast", _build(Graph, node_specs, edge_specs))) for _ in range(3))
-        slow = _time(lambda: counts.__setitem__("slow", _build(ScanAllEdgesGraph, node_specs, edge_specs)))
+        # Best of 3 for the fast variant, one run for the slow one: it is deterministic
+        # CPU work, and repeating it just burns minutes.
+        fast, fast_count = min(_time_build(Graph, node_specs, edge_specs) for _ in range(3))
+        slow, slow_count = _time_build(ScanAllEdgesGraph, node_specs, edge_specs)
         # Both variants must accept the same edges, otherwise the comparison is meaningless.
-        assert counts["fast"] == counts["slow"], counts
-        rows.append([f"{nodes:,}", f"{len(edge_specs):,}", f"{slow:.3f}", f"{fast:.4f}", f"{slow / fast:,.0f}x"])
-        print(f"{nodes:>7,} nodes / {len(edge_specs):>7,} edges: scan-all {slow:9.3f}s   current {fast:8.4f}s   ratio {slow / fast:>8,.0f}x", flush=True)
+        assert fast_count == slow_count, (fast_count, slow_count)
+        ratio = f"{slow / fast:,.0f}x"
+        rows.append(
+            [f"{nodes:,}", f"{len(edge_specs):,}", f"{slow:.3f}", f"{fast:.4f}", ratio]
+        )
+        print(
+            f"{nodes:>7,} nodes / {len(edge_specs):>7,} edges: "
+            f"scan-all {slow:9.3f}s   current {fast:8.4f}s   ratio {ratio:>9}",
+            flush=True,
+        )
     return rows
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--full", action="store_true", help="include 10,000 nodes / 50,000 edges (baseline takes a while)")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="include 10,000 nodes / 50,000 edges (baseline takes a while)",
+    )
     parser.add_argument("--markdown", help="write the result table to this file")
     args = parser.parse_args()
 
@@ -95,8 +112,13 @@ def main() -> None:
         sizes.append((10_000, 50_000))
 
     rows = run(sizes)
-    table = format_markdown_table(["Nodes", "Edges", "Scan-all-edges baseline (s)", "Current add_edge (s)", "Ratio"], rows)
-    header = f"Python {platform.python_version()} on {platform.system()} {platform.machine()}, single run of the baseline, best of 3 for the current code.\n\n"
+    table = format_markdown_table(
+        ["Nodes", "Edges", "Scan-all-edges baseline (s)", "Current add_edge (s)", "Ratio"], rows
+    )
+    header = (
+        f"Python {platform.python_version()} on {platform.system()} {platform.machine()}, "
+        "single run of the baseline, best of 3 for the current code.\n\n"
+    )
     print("\n" + header + table)
     if args.markdown:
         Path(args.markdown).write_text(header + table + "\n", encoding="utf-8")
