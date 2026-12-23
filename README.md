@@ -124,6 +124,8 @@ alembic revision --autogenerate -m "description"  # generate a new one after cha
 
 See [docs/architecture.md](docs/architecture.md) for the full picture; in short: `nexus.graph` / `nexus.algorithms` / `nexus.analysis` / `nexus.simulation` / `nexus.recommendation` are the framework-free domain layer, `nexus.models` / `nexus.db` / `nexus.repositories` are infrastructure, `nexus.services` is the application layer, and `nexus.api` is the FastAPI interface layer.
 
+Assisted by Claude.
+
 ## License
 
 [MIT](LICENSE)
