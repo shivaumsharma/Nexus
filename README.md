@@ -16,13 +16,21 @@ python -m venv .venv
 source .venv/Scripts/activate   # or .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
 
-pytest                          # domain + API test suite (141 tests, all local)
+pytest                          # domain + API test suite (143 tests, all local)
 
 uvicorn nexus.api.main:app --reload
 # -> http://127.0.0.1:8000/docs
 ```
 
 With no `DATABASE_URL` set, the app defaults to a local SQLite file (`dev.db`) and creates its own tables on startup -- nothing else to configure.
+
+## Run the BHEL demo
+
+```bash
+python scripts/serve_demo.py    # -> http://localhost:8000/demo
+```
+
+This starts from an empty SQLite database, loads the demo data, then opens the server. It needs no settings, and visitors can only read the graph. The data is rebuilt on every start, so use it for demos only.
 
 ## Quickstart (PostgreSQL via Docker)
 

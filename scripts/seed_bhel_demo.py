@@ -487,60 +487,64 @@ CUSTOMERS = [
 
 def seed(base_url: str, admin_username: str, admin_password: str) -> None:
     with httpx.Client(base_url=base_url, timeout=15) as client:
-        client.post(
-            "/auth/register", json={"username": admin_username, "password": admin_password}
+        seed_with(client, admin_username, admin_password)
+
+
+def seed_with(client: httpx.Client, admin_username: str, admin_password: str) -> None:
+    client.post(
+        "/auth/register", json={"username": admin_username, "password": admin_password}
+    )
+    token = client.post(
+        "/auth/login", data={"username": admin_username, "password": admin_password}
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    def create_node(node_id: str, name: str, node_type: str, metadata: dict | None = None) -> None:
+        resp = client.post(
+            "/graph/nodes",
+            json={"id": node_id, "name": name, "node_type": node_type, "metadata": metadata or {}},
+            headers=headers,
         )
-        token = client.post(
-            "/auth/login", data={"username": admin_username, "password": admin_password}
-        ).json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
+        assert resp.status_code in (201, 409), resp.text
 
-        def create_node(node_id: str, name: str, node_type: str, metadata: dict | None = None) -> None:
-            resp = client.post(
-                "/graph/nodes",
-                json={"id": node_id, "name": name, "node_type": node_type, "metadata": metadata or {}},
-                headers=headers,
-            )
-            assert resp.status_code in (201, 409), resp.text
-
-        def create_edge(source_id: str, target_id: str, dependency_type: str) -> None:
-            resp = client.post(
-                "/graph/edges",
-                json={"source_id": source_id, "target_id": target_id, "dependency_type": dependency_type},
-                headers=headers,
-            )
-            assert resp.status_code in (201, 409), resp.text
-
-        for node_id, name, metadata in SUPPLIERS:
-            create_node(node_id, name, "supplier", metadata)
-
-        for node_id, name, _supplier_id, description in MATERIALS:
-            create_node(node_id, name, "raw_material", {"description": description})
-
-        for node_id, name, description, _materials in PROJECTS:
-            create_node(node_id, name, "project", {"description": description})
-
-        for node_id, name, description, _projects in CUSTOMERS:
-            create_node(node_id, name, "customer", {"description": description})
-
-        for node_id, _name, supplier_id, _description in MATERIALS:
-            create_edge(node_id, supplier_id, "sourced_from")
-
-        for node_id, _name, _description, material_ids in PROJECTS:
-            for material_id in material_ids:
-                create_edge(node_id, material_id, "requires")
-
-        for node_id, _name, _description, project_ids in CUSTOMERS:
-            for project_id in project_ids:
-                create_edge(node_id, project_id, "depends_on")
-
-        node_count = len(SUPPLIERS) + len(MATERIALS) + len(PROJECTS) + len(CUSTOMERS)
-        edge_count = (
-            len(MATERIALS)
-            + sum(len(m) for _, _, _, m in PROJECTS)
-            + sum(len(p) for _, _, _, p in CUSTOMERS)
+    def create_edge(source_id: str, target_id: str, dependency_type: str) -> None:
+        resp = client.post(
+            "/graph/edges",
+            json={"source_id": source_id, "target_id": target_id, "dependency_type": dependency_type},
+            headers=headers,
         )
-        print(f"Seeded {node_count} nodes and {edge_count} edges.")
+        assert resp.status_code in (201, 409), resp.text
+
+    for node_id, name, metadata in SUPPLIERS:
+        create_node(node_id, name, "supplier", metadata)
+
+    for node_id, name, _supplier_id, description in MATERIALS:
+        create_node(node_id, name, "raw_material", {"description": description})
+
+    for node_id, name, description, _materials in PROJECTS:
+        create_node(node_id, name, "project", {"description": description})
+
+    for node_id, name, description, _projects in CUSTOMERS:
+        create_node(node_id, name, "customer", {"description": description})
+
+    for node_id, _name, supplier_id, _description in MATERIALS:
+        create_edge(node_id, supplier_id, "sourced_from")
+
+    for node_id, _name, _description, material_ids in PROJECTS:
+        for material_id in material_ids:
+            create_edge(node_id, material_id, "requires")
+
+    for node_id, _name, _description, project_ids in CUSTOMERS:
+        for project_id in project_ids:
+            create_edge(node_id, project_id, "depends_on")
+
+    node_count = len(SUPPLIERS) + len(MATERIALS) + len(PROJECTS) + len(CUSTOMERS)
+    edge_count = (
+        len(MATERIALS)
+        + sum(len(m) for _, _, _, m in PROJECTS)
+        + sum(len(p) for _, _, _, p in CUSTOMERS)
+    )
+    print(f"Seeded {node_count} nodes and {edge_count} edges.")
 
 
 if __name__ == "__main__":

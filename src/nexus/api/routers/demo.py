@@ -13,13 +13,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter(tags=["demo"])
 
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _DEMO_HTML_PATH = _STATIC_DIR / "demo.html"
 _REPORT_HTML_PATH = _STATIC_DIR / "report.html"
+
+
+@router.get("/", include_in_schema=False)
+async def home() -> RedirectResponse:
+    return RedirectResponse("/demo")
 
 
 @router.get("/demo", response_class=HTMLResponse, include_in_schema=False)
