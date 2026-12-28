@@ -16,7 +16,7 @@ python -m venv .venv
 source .venv/Scripts/activate   # or .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
 
-pytest                          # domain + API test suite (143 tests, all local)
+pytest                          # domain + API test suite (230 tests, all local)
 
 uvicorn nexus.api.main:app --reload
 # -> http://127.0.0.1:8000/docs
@@ -42,7 +42,54 @@ docker compose up --build
 # -> http://localhost:8000/docs
 ```
 
-`docker-compose.yml` has no insecure default for `JWT_SECRET_KEY` -- it reads it from a `.env` file next to it and refuses to start without one, so that step isn't optional. This runs Postgres + the API together, applying Alembic migrations (`alembic upgrade head`) before starting `uvicorn`.
+`docker-compose.yml` has no insecure default for `JWT_SECRET_KEY` -- it reads it from a `.env` file next to it and refuses to start without one, so that step isn't optional. This starts everything together, applying Alembic migrations (`alembic upgrade head`) before starting `uvicorn`:
+
+| Service | What it does | Address |
+| --- | --- | --- |
+| `api` | The FastAPI app | http://localhost:8000 |
+| `worker` | Runs background jobs (`python -m nexus.jobs`) | |
+| `db` | PostgreSQL | localhost:5432 |
+| `redis` | Result cache and job queue, in memory only | |
+| `import-validator` | Go service that checks graph imports | |
+| `prometheus` | Collects metrics | http://localhost:9090 |
+| `grafana` | Dashboard, no login, this machine only | http://localhost:3000 |
+
+If a port is taken, set `API_PORT` or `DB_PORT`.
+
+## Caching
+
+Set `REDIS_URL` to turn on the result cache. Simulation, analysis and recommendation answers are then stored for 5 minutes (`CACHE_TTL_SECONDS`). The `X-Cache` response header says `hit`, `miss` or `bypass`.
+
+Every graph change writes a new random version to the `graph_state` table in the same transaction. The version is part of each cache key, so an answer from before a change can't be served after it, even if Redis was down when the change happened. If Redis fails, the API computes answers itself and tries Redis again after 5 seconds.
+
+The API also keeps the last loaded graph in memory for as long as its version is current. `CACHE_ENABLED=false` turns both off.
+
+If you change the graph with SQL instead of the API, also change the version: `UPDATE graph_state SET version = md5(random()::text)`.
+
+## Background jobs
+
+A failure sweep fails every node, or every pair of nodes, and returns the worst cases. It can take minutes, so it runs in the worker:
+
+```bash
+curl -X POST localhost:8000/jobs/failure-sweep -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"failures_at_once": 2, "node_ids": ["a", "b", "c"], "top": 10}'
+# -> 202 {"job_id": "...", "status_url": "/jobs/...", "scenarios": 3}
+
+curl localhost:8000/jobs/<job_id> -H "Authorization: Bearer $TOKEN"
+# -> {"status": "queued" | "running" | "finished" | "failed", "result": ..., "error": ...}
+```
+
+Leave out `node_ids` to cover the whole graph. Results are kept for an hour. A job stops after 10 minutes, a sweep may have at most 300,000 scenarios, and at most 50 jobs may wait. All of these are settings in `nexus/core/config.py`. If the worker restarts in the middle of a job, the job starts again. If Redis restarts, waiting jobs and results are lost. Without `REDIS_URL` these endpoints return 503.
+
+## Logs and metrics
+
+The API and the worker write one JSON object per line to stderr. Each request gets an id, returned as `X-Request-ID` and added to its log lines.
+
+`GET /metrics` serves Prometheus metrics: request latency by route, cache hits and misses, jobs in the queue, and whether Redis is up. It has no login, so keep it on a private network. The Grafana dashboard is in `deploy/grafana/dashboards/nexus.json`.
+
+## Importing a graph
+
+`POST /graph/import` adds many nodes and edges at once, all or nothing. It takes the format that the dataset generator exports. When `VALIDATOR_URL` is set, the Go service in `services/import-validator` checks the import first and lists every problem with its position. Without it, the app reports only the first problem. Run the Go tests with `go test ./...` in that folder.
 
 ## Auth & RBAC
 
@@ -61,10 +108,12 @@ curl -X POST localhost:8000/auth/login -d 'username=alice&password=hunter22'
 | Router | Endpoints |
 | --- | --- |
 | `/auth` | register, login (JWT), `/me`, promote a user's role (admin) |
-| `/graph` | node/edge CRUD, neighbors, BFS/DFS, shortest path (unweighted + Dijkstra-weighted), max-flow/min-cut, topological sort, cycle check, weak/strong connected components |
+| `/graph` | node/edge CRUD, bulk import, neighbors, BFS/DFS, shortest path (unweighted + Dijkstra-weighted), max-flow/min-cut, topological sort, cycle check, weak/strong connected components |
 | `/simulation` | `POST /simulation/cascading-failure`, `POST /simulation/compound-failure` (multiple simultaneous failures) |
 | `/analysis` | `GET /analysis/risk`, `GET /analysis/spof`, `GET /analysis/risk/weighted` |
 | `/recommendation` | `GET /recommendation/mitigations` -- diversification candidates + projected risk reduction per single point of failure |
+| `/jobs` | `POST /jobs/failure-sweep`, `GET /jobs/{job_id}` |
+| `/metrics` | Prometheus metrics |
 | `/news` | `GET /news` -- proxies NewsAPI for the BHEL demo's live "latest & trending" panel |
 
 ## Synthetic dataset

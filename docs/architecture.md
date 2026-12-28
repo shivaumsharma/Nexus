@@ -58,3 +58,13 @@ Domain errors (`nexus.graph.exceptions.GraphError` and its subclasses -- `NodeNo
 ## Persistence: SQLite locally, PostgreSQL in production
 
 `core/config.Settings.database_url` defaults to a local SQLite file so the app runs with zero external setup. `docker-compose.yml` and CI point it at real PostgreSQL via `asyncpg`. Alembic migrations (`alembic/`) are written with portable column types so the same migration applies to both; `db/session.py` enables SQLite's `PRAGMA foreign_keys=ON` per connection since, unlike Postgres, SQLite doesn't enforce foreign keys by default.
+
+## Caching, jobs and parallel runs
+
+- **Cache.** `core/cache.py` stores finished JSON answers in Redis. `api/caching.py` builds the key from the query, its parameters and the graph version. The version lives in Postgres rather than Redis, because then it commits together with the change it describes.
+- **One graph per version.** `graph_repository.load_graph` returns the same `Graph` object until the version changes. Requests share it, so nothing may modify it.
+- **Writes take turns.** Every graph write updates the version row first, which locks it until the commit. Two people adding the same node at once get one 201 and one 409.
+- **Jobs.** `jobs/queue.py` holds what the API and the worker share, `jobs/tasks.py` does the work, and `jobs/__main__.py` starts the worker. Jobs are stored as JSON instead of arq's default pickle, so reading Redis can't run code.
+- **Parallel runs.** `simulation/parallel.py` calls the same `simulate_compound_failure` as the API, in several processes.
+
+The measurements are in [performance.md](performance.md).
