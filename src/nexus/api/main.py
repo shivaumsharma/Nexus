@@ -73,7 +73,8 @@ def create_app() -> FastAPI:
     app.include_router(demo.router)
     app.include_router(news.router)
     app.include_router(jobs.router)
-    app.include_router(metrics.router)
+    if settings.metrics_enabled:
+        app.include_router(metrics.router)
 
     @app.exception_handler(NodeNotFoundError)
     @app.exception_handler(EdgeNotFoundError)

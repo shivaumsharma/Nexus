@@ -2,7 +2,8 @@
 metrics.py
 
 GET /metrics for Prometheus. It has no login, like most exporters, so keep
-it on a private network. It exposes counts and timings, never graph data.
+it on a private network or set METRICS_ENABLED=false. It exposes counts and
+timings, never graph data.
 """
 
 from __future__ import annotations

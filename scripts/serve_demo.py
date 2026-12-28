@@ -42,6 +42,7 @@ def main() -> None:
     db_path = Path(tempfile.mkdtemp(prefix="nexus-demo-")) / "demo.db"
     os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_path.as_posix()}"
     os.environ["JWT_SECRET_KEY"] = secrets.token_urlsafe(32)
+    os.environ["METRICS_ENABLED"] = "false"
     # A separate process, so its database connections never mix with the server's event loop.
     subprocess.run([sys.executable, __file__, "--seed-only"], check=True)
 

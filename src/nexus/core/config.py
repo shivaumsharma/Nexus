@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     cache_enabled: bool = True
     cache_ttl_seconds: int = Field(default=300, gt=0)
 
+    # /metrics has no login. Turn it off where the app is open to the internet.
+    metrics_enabled: bool = True
+
     # Background jobs
     simulation_workers: int = Field(default=4, ge=1)
     job_timeout_seconds: int = Field(default=600, gt=0)

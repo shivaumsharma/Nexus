@@ -16,7 +16,7 @@ python -m venv .venv
 source .venv/Scripts/activate   # or .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
 
-pytest                          # domain + API test suite (233 tests, all local)
+pytest                          # domain + API test suite (234 tests, all local)
 
 uvicorn nexus.api.main:app --reload
 # -> http://127.0.0.1:8000/docs
@@ -85,7 +85,7 @@ Leave out `node_ids` to cover the whole graph. Results are kept for an hour. A j
 
 The API and the worker write one JSON object per line to stderr. Each request gets an id, returned as `X-Request-ID` and added to its log lines.
 
-`GET /metrics` serves Prometheus metrics: request latency by route, cache hits and misses, jobs in the queue, and whether Redis is up. It has no login, so keep it on a private network. The Grafana dashboard is in `deploy/grafana/dashboards/nexus.json`.
+`GET /metrics` serves Prometheus metrics: request latency by route, cache hits and misses, jobs in the queue, and whether Redis is up. It has no login, so keep it on a private network or set `METRICS_ENABLED=false`. The public demo turns it off. The Grafana dashboard is in `deploy/grafana/dashboards/nexus.json`.
 
 ## Importing a graph
 
