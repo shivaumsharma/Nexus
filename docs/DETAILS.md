@@ -16,7 +16,7 @@ python -m venv .venv
 source .venv/Scripts/activate   # or .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
 
-pytest                          # domain + API test suite (230 tests, all local)
+pytest                          # domain + API test suite (233 tests, all local)
 
 uvicorn nexus.api.main:app --reload
 # -> http://127.0.0.1:8000/docs

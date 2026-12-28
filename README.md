@@ -18,7 +18,7 @@ Shows what else breaks when one system, supplier or vendor fails, and what to fi
 - Caching makes repeated failure queries faster. With 20 users at once, the p95 response time drops from over 2.6 seconds to under 0.2 seconds. One API process goes from about 15 to over 200 requests per second.
 - The cache is never out of date after a change. Every change to the graph gives it a new version, and old answers stop being used.
 - Long simulations run in the background. Four processes finish 10,000 simulations 3.4 times faster than one.
-- 230 automated tests run locally with no outside services. The Go service has its own tests.
+- 233 automated tests run locally with no outside services. The Go service has its own tests.
 
 The [performance notes](docs/performance.md) explain how I measured these.
 
@@ -40,7 +40,7 @@ The [performance notes](docs/performance.md) explain how I measured these.
 ```bash
 python -m venv .venv && source .venv/bin/activate   # on Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                                              # 230 tests
+pytest                                              # 233 tests
 python scripts/serve_demo.py                        # the BHEL demo at http://localhost:8000/demo
 ```
 

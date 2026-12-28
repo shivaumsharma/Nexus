@@ -72,3 +72,29 @@ def test_recommend_mitigations_excludes_candidate_already_connected() -> None:
 
     by_id = {rec.node_id: rec for rec in recs}
     assert by_id["supplier-a"].diversification_candidates == []
+
+
+@pytest.mark.parametrize("dependent", ["a-service", "z-service"])
+def test_recommend_mitigations_never_suggests_the_dependent_itself(dependent: str) -> None:
+    graph = Graph()
+    for node_id in (dependent, "m-service", "n-service"):
+        graph.add_node(Node(id=node_id, name=node_id, node_type=NodeType.SERVICE))
+    graph.add_edge(Edge(dependent, "m-service", DependencyType.USES))
+
+    [rec] = recommend_mitigations(graph, threshold=0.1)
+
+    assert rec.node_id == "m-service"
+    assert rec.diversification_candidates == ["n-service"]
+    assert rec.projected_criticality_score == pytest.approx(0.0)
+
+
+def test_recommend_mitigations_no_candidates_when_only_the_dependent_shares_its_type() -> None:
+    graph = Graph()
+    for node_id in ("a", "b"):
+        graph.add_node(Node(id=node_id, name=node_id, node_type=NodeType.SERVICE))
+    graph.add_edge(Edge("a", "b", DependencyType.USES))
+
+    [rec] = recommend_mitigations(graph, threshold=0.1)
+
+    assert rec.diversification_candidates == []
+    assert rec.projected_reduction is None
