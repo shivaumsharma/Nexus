@@ -6,6 +6,21 @@ on:
   pull_request:
 
 jobs:
+  import-validator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/import-validator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test ./...
+
   test:
     runs-on: ubuntu-latest
 

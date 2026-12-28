@@ -49,6 +49,35 @@ class EdgeResponse(BaseModel):
         )
 
 
+class ImportNode(BaseModel):
+    id: str
+    name: str
+    node_type: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ImportEdge(BaseModel):
+    source_id: str
+    target_id: str
+    dependency_type: str
+    weight: float = 1.0
+
+
+class GraphImportRequest(BaseModel):
+    """
+    Only the shape is checked here. Types, weights and links between records
+    are left to the validator, so it can report every problem at once.
+    """
+
+    nodes: list[ImportNode] = Field(min_length=1, max_length=10_000)
+    edges: list[ImportEdge] = Field(default_factory=list, max_length=50_000)
+
+
+class GraphImportResponse(BaseModel):
+    nodes_added: int
+    edges_added: int
+
+
 class TraversalResponse(BaseModel):
     node_ids: list[str]
 

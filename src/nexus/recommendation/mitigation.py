@@ -62,8 +62,8 @@ def recommend_mitigations(graph: Graph, threshold: float = 0.1) -> list[Mitigati
 
     "Largest-weight dependent" is the highest-leverage edge to redirect
     -- the one contributing most to the node's blast radius. Candidates
-    are nodes sharing node_type that the dependent isn't already
-    connected to; if none exist, projected_criticality_score and
+    are nodes sharing node_type, other than the dependent itself, that
+    it isn't already connected to; if none exist, projected_criticality_score and
     projected_reduction are both None.
 
     Time complexity: O(S * (V * (V + E) + V * E^2)) where S is the
@@ -86,7 +86,7 @@ def recommend_mitigations(graph: Graph, threshold: float = 0.1) -> list[Mitigati
             other.id
             for other in graph.nodes
             if other.node_type == node.node_type
-            and other.id != node.id
+            and other.id not in (node.id, top_dependent.source_id)
             and not graph.has_edge(top_dependent.source_id, other.id)
         )
 

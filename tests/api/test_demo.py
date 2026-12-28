@@ -1,9 +1,12 @@
 import json
 import os
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+import httpx
 from httpx import AsyncClient
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,3 +57,26 @@ def test_demo_is_seeded_before_visitors_arrive_and_they_can_only_read(tmp_path: 
     ).stdout
 
     assert json.loads(out) == {"role": "viewer", "nodes": 33, "edges": 52, "write": 403}
+
+
+def test_public_demo_does_not_serve_metrics() -> None:
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    script = str(ROOT / "scripts" / "serve_demo.py")
+    server = subprocess.Popen([sys.executable, script], env=os.environ | {"PORT": str(port)})
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}") as visitor:
+            deadline = time.monotonic() + 60
+            while True:
+                try:
+                    assert visitor.get("/health").status_code == 200
+                    break
+                except httpx.TransportError:
+                    assert server.poll() is None and time.monotonic() < deadline
+                    time.sleep(0.2)
+            assert visitor.get("/demo").status_code == 200
+            assert visitor.get("/metrics").status_code == 404
+    finally:
+        server.terminate()
+        server.wait(10)
