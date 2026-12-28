@@ -19,12 +19,16 @@ dependencies = [
     "bcrypt>=4.2",
     "python-multipart>=0.0.12",
     "httpx>=0.27",
+    "redis>=5.0",
+    "arq>=0.26",
+    "prometheus-client>=0.21",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "fakeredis>=2.26",
     "ruff>=0.7",
     "mypy>=1.13",
 ]
@@ -35,6 +39,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"nexus.api" = ["static/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

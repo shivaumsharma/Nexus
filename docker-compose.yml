@@ -1,3 +1,13 @@
+x-app: &app
+  build: .
+  image: nexus-app
+  environment: &app-env
+    DATABASE_URL: postgresql+asyncpg://nexus:nexus@db:5432/nexus
+    REDIS_URL: redis://redis:6379/0
+    VALIDATOR_URL: http://import-validator:8081
+    CACHE_ENABLED: ${CACHE_ENABLED:-true}
+    JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY (e.g. in a .env file next to docker-compose.yml) before starting -- see .env.example}
+
 services:
   db:
     image: postgres:16-alpine
@@ -6,7 +16,7 @@ services:
       POSTGRES_PASSWORD: nexus
       POSTGRES_DB: nexus
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - nexus_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,18 +25,89 @@ services:
       timeout: 5s
       retries: 10
 
+  # Kept in memory only. A restart loses cached answers and any waiting jobs.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  import-validator:
+    build: services/import-validator
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
-    build: .
-    environment:
-      DATABASE_URL: postgresql+asyncpg://nexus:nexus@db:5432/nexus
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY (e.g. in a .env file next to docker-compose.yml) before starting -- see .env.example}
+    <<: *app
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+      import-validator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     command: >
-      sh -c "alembic upgrade head && uvicorn nexus.api.main:app --host 0.0.0.0 --port 8000"
+      sh -c "alembic upgrade head && exec uvicorn nexus.api.main:app --host 0.0.0.0 --port 8000"
+
+  # Run more jobs at once with: docker compose up --scale worker=3
+  worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      SIMULATION_WORKERS: ${SIMULATION_WORKERS:-4}
+    # The API applies the migrations, so wait until it is up.
+    depends_on:
+      api:
+        condition: service_healthy
+    # The worker exits if it loses Redis, so bring it back.
+    restart: on-failure
+    command: ["python", "-m", "nexus.jobs"]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  # Anyone on this machine can view the dashboard. There is no admin login.
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/nexus.json
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  # Only runs when asked: see docs/performance.md
+  k6:
+    image: grafana/k6:0.55.0
+    profiles: ["loadtest"]
+    environment:
+      BASE_URL: http://api:8000
+    volumes:
+      - ./loadtest:/scripts:ro
+    entrypoint: ["k6", "run", "--quiet", "--no-usage-report", "/scripts/blast_radius.js"]
 
 volumes:
   nexus_pgdata:

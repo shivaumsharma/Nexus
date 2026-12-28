@@ -7,6 +7,8 @@ over it.
 
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nexus.recommendation.mitigation import MitigationRecommendation, recommend_mitigations
@@ -17,4 +19,4 @@ async def run_mitigation_recommendations(
     session: AsyncSession, threshold: float = 0.1
 ) -> list[MitigationRecommendation]:
     graph = await repo.load_graph(session)
-    return recommend_mitigations(graph, threshold)
+    return await asyncio.to_thread(recommend_mitigations, graph, threshold)

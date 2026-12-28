@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from nexus.core.config import get_settings  # noqa: E402
 from nexus.models.base import Base  # noqa: E402
 from nexus.models.edge import EdgeORM  # noqa: E402,F401
+from nexus.models.graph_state import GraphStateORM  # noqa: E402,F401
 from nexus.models.node import NodeORM  # noqa: E402,F401
 from nexus.models.user import UserORM  # noqa: E402,F401
 

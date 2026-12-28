@@ -9,6 +9,8 @@ from nexus.api.schemas.graph import (
     CycleResponse,
     EdgeCreateRequest,
     EdgeResponse,
+    GraphImportRequest,
+    GraphImportResponse,
     MaxFlowResponse,
     NodeCreateRequest,
     NodeResponse,
@@ -18,7 +20,7 @@ from nexus.api.schemas.graph import (
 from nexus.core.rbac import Role
 from nexus.db.session import get_db
 from nexus.graph.edge import DependencyType
-from nexus.services import graph_service
+from nexus.services import graph_service, import_service
 
 router = APIRouter(prefix="/graph", tags=["graph"])
 
@@ -116,6 +118,20 @@ async def delete_edge(
 ) -> None:
     await graph_service.delete_edge(session, source_id, target_id, dependency_type)
     await session.commit()
+
+
+@router.post(
+    "/import",
+    response_model=GraphImportResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_role(Role.ANALYST))],
+)
+async def import_graph(
+    payload: GraphImportRequest, session: AsyncSession = Depends(get_db)
+) -> GraphImportResponse:
+    graph = await import_service.import_graph(session, payload.model_dump())
+    await session.commit()
+    return GraphImportResponse(nodes_added=len(graph), edges_added=len(graph.edges))
 
 
 @router.get(

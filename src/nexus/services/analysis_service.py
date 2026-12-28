@@ -1,10 +1,13 @@
 """
 analysis_service.py
 
-Loads the persisted graph and runs risk/criticality analysis over it.
+Loads the persisted graph and runs risk/criticality analysis over it. The
+analysis runs in a thread so the event loop can keep serving other requests.
 """
 
 from __future__ import annotations
+
+import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,12 +29,12 @@ _RISK_LEVEL_LIKELIHOOD = {"high": 1.0, "moderate": 0.6, "low": 0.25}
 
 async def run_risk_ranking(session: AsyncSession) -> list[NodeRiskScore]:
     graph = await repo.load_graph(session)
-    return rank_nodes_by_risk(graph)
+    return await asyncio.to_thread(rank_nodes_by_risk, graph)
 
 
 async def run_spof_detection(session: AsyncSession, threshold: float = 0.1) -> list[NodeRiskScore]:
     graph = await repo.load_graph(session)
-    return find_single_points_of_failure(graph, threshold)
+    return await asyncio.to_thread(find_single_points_of_failure, graph, threshold)
 
 
 async def run_weighted_risk_ranking(session: AsyncSession) -> list[WeightedRiskScore]:
@@ -41,4 +44,4 @@ async def run_weighted_risk_ranking(session: AsyncSession) -> list[WeightedRiskS
         for node in graph.nodes
         if node.metadata.get("risk_level") in _RISK_LEVEL_LIKELIHOOD
     }
-    return rank_nodes_by_weighted_risk(graph, likelihood_by_node)
+    return await asyncio.to_thread(rank_nodes_by_weighted_risk, graph, likelihood_by_node)

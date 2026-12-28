@@ -9,6 +9,7 @@ and CI point it at a real PostgreSQL instance via asyncpg.
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +27,22 @@ class Settings(BaseSettings):
     # blocks direct browser requests (no CORS headers), so this must be
     # proxied through our own backend regardless.
     news_api_key: str | None = None
+
+    # Optional. Without Redis the app still works: caching is off and /jobs
+    # returns 503.
+    redis_url: str | None = None
+    cache_enabled: bool = True
+    cache_ttl_seconds: int = Field(default=300, gt=0)
+
+    # Background jobs
+    simulation_workers: int = Field(default=4, ge=1)
+    job_timeout_seconds: int = Field(default=600, gt=0)
+    job_result_ttl_seconds: int = Field(default=3600, gt=0)
+    max_queued_jobs: int = Field(default=50, ge=1)
+    max_sweep_scenarios: int = Field(default=300_000, ge=1)
+
+    # Optional. The Go import validator (services/import-validator).
+    validator_url: str | None = None
 
     @property
     def is_sqlite(self) -> bool:
