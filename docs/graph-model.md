@@ -57,4 +57,4 @@ All algorithms in `nexus.algorithms` are implemented from scratch (stdlib `colle
 
 `rank_nodes_by_risk` runs a full backward BFS per node, so it's quadratic in graph size; that's fine at the enterprise scale Nexus targets (hundreds to low thousands of nodes) but would need condensing SCCs first to stay fast on much larger graphs.
 
-`Graph.add_edge` is O(out-degree(source)) (it only needs to check the source node's own outgoing edges for a duplicate), not O(E) — see [benchmarks/results.md](../benchmarks/results.md) for measured construction throughput up to 10,000 nodes / 50,000 edges.
+`Graph.add_edge` is O(out-degree(source)) (it only needs to check the source node's own outgoing edges for a duplicate), not O(E) — run `python benchmarks/run_benchmarks.py` to measure construction throughput up to 10,000 nodes / 50,000 edges (it writes the results to `benchmarks/results.md`).
